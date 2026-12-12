@@ -9,6 +9,7 @@ from fastapi.middleware.cors import CORSMiddleware
 from sqlalchemy.orm import Session
 
 from database import Base, SessionLocal, engine, get_db
+from dns_validation import DNSValidationError, validate_dns_record_payload
 import models
 import schemas
 from settings import get_cors_origins, session_cookie_kwargs
@@ -351,6 +352,20 @@ def get_dns_record_in_zone_or_404(
     return record
 
 
+def raise_dns_validation_error(error: DNSValidationError) -> None:
+    """Surface DNS field validation failures as HTTP 422."""
+    raise HTTPException(
+        status_code=422,
+        detail=[
+            {
+                "loc": ["body", error.field],
+                "msg": error.message,
+                "type": "value_error",
+            }
+        ],
+    )
+
+
 # CREATE DNS RECORD
 @app.post(
     "/hosted-zones/{zone_id}/records",
@@ -363,11 +378,24 @@ def create_dns_record(
     db: Session = Depends(get_db),
     current_user: models.User = Depends(get_current_user)
 ):
-    get_hosted_zone_or_404(zone_id, db, current_user.id)
+    zone = get_hosted_zone_or_404(zone_id, db, current_user.id)
+
+    try:
+        cleaned_name, cleaned_value = validate_dns_record_payload(
+            name=record.name,
+            record_type=record.record_type,
+            value=record.value,
+            zone_name=zone.name,
+        )
+    except DNSValidationError as error:
+        raise_dns_validation_error(error)
 
     new_record = models.DNSRecord(
-        **record.model_dump(),
-        zone_id=zone_id
+        name=cleaned_name,
+        record_type=record.record_type,
+        value=cleaned_value,
+        ttl=record.ttl,
+        zone_id=zone_id,
     )
 
     db.add(new_record)
@@ -458,6 +486,7 @@ def update_dns_record(
     db: Session = Depends(get_db),
     current_user: models.User = Depends(get_current_user)
 ):
+    zone = get_hosted_zone_or_404(zone_id, db, current_user.id)
     record = get_dns_record_in_zone_or_404(
         zone_id,
         record_id,
@@ -465,8 +494,35 @@ def update_dns_record(
         current_user.id
     )
 
-    for key, value in updates.model_dump(exclude_unset=True).items():
-        setattr(record, key, value)
+    payload = updates.model_dump(exclude_unset=True)
+    if not payload:
+        return record
+
+    # Validate the effective record after applying the patch.
+    effective_name = payload.get("name", record.name)
+    effective_type = payload.get("record_type", record.record_type)
+    effective_value = payload.get("value", record.value)
+
+    try:
+        cleaned_name, cleaned_value = validate_dns_record_payload(
+            name=effective_name,
+            record_type=effective_type,
+            value=effective_value,
+            zone_name=zone.name,
+        )
+    except DNSValidationError as error:
+        raise_dns_validation_error(error)
+
+    # Only write fields the client sent. Unchanged name/value keep exact DB text
+    # (TTL-only updates must not rewrite or re-normalize them).
+    if "name" in payload:
+        record.name = cleaned_name
+    if "record_type" in payload:
+        record.record_type = effective_type
+    if "value" in payload:
+        record.value = cleaned_value
+    if "ttl" in payload:
+        record.ttl = payload["ttl"]
 
     db.commit()
     db.refresh(record)
