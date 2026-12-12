@@ -15,7 +15,7 @@ from sqlalchemy import create_engine
 from sqlalchemy.orm import sessionmaker
 from sqlalchemy.pool import StaticPool
 
-from database import Base, get_db
+from database import Base, enable_sqlite_foreign_keys, get_db
 import models
 from main import (
     DEMO_EMAIL,
@@ -33,6 +33,7 @@ class AuthAPITestCase(unittest.TestCase):
             connect_args={"check_same_thread": False},
             poolclass=StaticPool,
         )
+        enable_sqlite_foreign_keys(self.engine)
         self.TestingSessionLocal = sessionmaker(
             autocommit=False,
             autoflush=False,
@@ -184,7 +185,10 @@ class AuthAPITestCase(unittest.TestCase):
 
         listed = self.client.get("/hosted-zones")
         self.assertEqual(listed.status_code, 200)
-        self.assertEqual(len(listed.json()), 1)
+        listed_body = listed.json()
+        self.assertEqual(listed_body["total"], 1)
+        self.assertEqual(len(listed_body["items"]), 1)
+        self.assertIn("created_at", listed_body["items"][0])
 
         fetched = self.client.get(f"/hosted-zones/{zone_id}")
         self.assertEqual(fetched.status_code, 200)
@@ -211,7 +215,10 @@ class AuthAPITestCase(unittest.TestCase):
 
         records = self.client.get(f"/hosted-zones/{zone_id}/records")
         self.assertEqual(records.status_code, 200)
-        self.assertEqual(len(records.json()), 1)
+        records_body = records.json()
+        self.assertEqual(records_body["total"], 1)
+        self.assertEqual(len(records_body["items"]), 1)
+        self.assertIn("created_at", records_body["items"][0])
 
         deleted_record = self.client.delete(
             f"/hosted-zones/{zone_id}/records/{record_id}"

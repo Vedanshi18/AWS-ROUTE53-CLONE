@@ -1,6 +1,15 @@
 
+from datetime import datetime
+
 from pydantic import BaseModel, Field, field_validator
 from typing import Literal
+
+
+DEFAULT_PAGE_LIMIT = 10
+MAX_PAGE_LIMIT = 100
+
+SortBy = Literal["name", "created_at"]
+SortOrder = Literal["asc", "desc"]
 
 
 class LoginRequest(BaseModel):
@@ -38,12 +47,30 @@ class HostedZoneCreate(BaseModel):
     description: str | None = None
     zone_type: Literal["public", "private"] = "public"
 
+    @field_validator("name")
+    @classmethod
+    def strip_and_reject_blank(cls, value: str) -> str:
+        cleaned = value.strip()
+        if not cleaned:
+            raise ValueError("must not be blank")
+        return cleaned
+
 
 class HostedZoneUpdate(BaseModel):
     name: str | None = Field(default=None, min_length=1, max_length=255)
     description: str | None = None
     zone_type: Literal["public", "private"] | None = None
     is_active: bool | None = None
+
+    @field_validator("name")
+    @classmethod
+    def strip_and_reject_blank(cls, value: str | None) -> str | None:
+        if value is None:
+            return value
+        cleaned = value.strip()
+        if not cleaned:
+            raise ValueError("must not be blank")
+        return cleaned
 
 
 class HostedZoneResponse(BaseModel):
@@ -52,9 +79,17 @@ class HostedZoneResponse(BaseModel):
     description: str | None
     zone_type: str
     is_active: bool
+    created_at: datetime | None = None
 
     class Config:
         from_attributes = True
+
+
+class HostedZoneListResponse(BaseModel):
+    items: list[HostedZoneResponse]
+    total: int
+    skip: int
+    limit: int
 
 
 class DNSRecordCreate(BaseModel):
@@ -88,6 +123,7 @@ class DNSRecordUpdate(BaseModel):
             raise ValueError("must not be blank")
         return cleaned
 
+
 class DNSRecordResponse(BaseModel):
     id: int
     name: str
@@ -95,6 +131,14 @@ class DNSRecordResponse(BaseModel):
     value: str
     ttl: int
     zone_id: int
+    created_at: datetime | None = None
 
     class Config:
         from_attributes = True
+
+
+class DNSRecordListResponse(BaseModel):
+    items: list[DNSRecordResponse]
+    total: int
+    skip: int
+    limit: int
