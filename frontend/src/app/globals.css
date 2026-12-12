@@ -13,8 +13,38 @@
   --aws-text-secondary: #545b64;
   --aws-link: #0073bb;
   --aws-header-text: #d5dbdb;
+  --aws-danger-bg: #fef2f2;
+  --aws-danger-border: #fca5a5;
+  --aws-danger-text: #991b1b;
+  --aws-success-bg: #f0fdf4;
+  --aws-success-border: #15803d;
+  --aws-success-text: #14532d;
   --background: var(--aws-page);
   --foreground: var(--aws-text);
+}
+
+.dark {
+  --aws-squid-ink: #1b2430;
+  --aws-squid-ink-dark: #0f141a;
+  --aws-orange: #ff9900;
+  --aws-orange-dark: #ec7211;
+  --aws-sidebar: #1b2430;
+  --aws-sidebar-border: #3d4854;
+  --aws-content: #232f3e;
+  --aws-page: #161d26;
+  --aws-text: #f2f3f3;
+  --aws-text-secondary: #aab7b8;
+  --aws-link: #44b9d6;
+  --aws-header-text: #d5dbdb;
+  --aws-danger-bg: #3b1a1a;
+  --aws-danger-border: #7f1d1d;
+  --aws-danger-text: #fecaca;
+  --aws-success-bg: #14261a;
+  --aws-success-border: #166534;
+  --aws-success-text: #bbf7d0;
+  --background: var(--aws-page);
+  --foreground: var(--aws-text);
+  color-scheme: dark;
 }
 
 @theme inline {
@@ -32,6 +62,12 @@
   --color-aws-text-secondary: var(--aws-text-secondary);
   --color-aws-link: var(--aws-link);
   --color-aws-header-text: var(--aws-header-text);
+  --color-aws-danger-bg: var(--aws-danger-bg);
+  --color-aws-danger-border: var(--aws-danger-border);
+  --color-aws-danger-text: var(--aws-danger-text);
+  --color-aws-success-bg: var(--aws-success-bg);
+  --color-aws-success-border: var(--aws-success-border);
+  --color-aws-success-text: var(--aws-success-text);
   --font-sans: var(--font-geist-sans);
   --font-mono: var(--font-geist-mono);
 }

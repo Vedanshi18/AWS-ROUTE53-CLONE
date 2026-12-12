@@ -66,7 +66,7 @@ export default function HostedZonesTable({
             </tr>
           ) : error ? (
             <tr>
-              <td colSpan={6} className="px-4 py-10 text-center text-red-700">
+              <td colSpan={6} className="px-4 py-10 text-center text-aws-danger-text">
                 {error}
               </td>
             </tr>
@@ -92,7 +92,7 @@ export default function HostedZonesTable({
                   <span
                     className={`inline-flex border px-2 py-0.5 text-xs font-medium ${
                       zone.is_active
-                        ? "border-green-700 text-green-800"
+                        ? "border-aws-success-border text-aws-success-text"
                         : "border-aws-sidebar-border text-aws-text-secondary"
                     }`}
                   >
@@ -109,21 +109,21 @@ export default function HostedZonesTable({
                   <div className="flex flex-wrap gap-2">
                     <Link
                       href={`/hosted-zones/${zone.id}/records`}
-                      className="border border-aws-sidebar-border bg-white px-2.5 py-1 text-xs font-medium text-aws-link hover:border-aws-orange"
+                      className="border border-aws-sidebar-border bg-aws-content px-2.5 py-1 text-xs font-medium text-aws-link hover:border-aws-orange"
                     >
                       View Records
                     </Link>
                     <button
                       type="button"
                       onClick={() => onEdit(zone)}
-                      className="border border-aws-sidebar-border bg-white px-2.5 py-1 text-xs font-medium text-aws-link hover:border-aws-orange"
+                      className="border border-aws-sidebar-border bg-aws-content px-2.5 py-1 text-xs font-medium text-aws-link hover:border-aws-orange"
                     >
                       Edit
                     </button>
                     <button
                       type="button"
                       onClick={() => onDelete(zone)}
-                      className="border border-red-300 bg-white px-2.5 py-1 text-xs font-medium text-red-700 hover:bg-red-50"
+                      className="border border-aws-danger-border bg-aws-content px-2.5 py-1 text-xs font-medium text-aws-danger-text hover:bg-aws-danger-bg"
                     >
                       Delete
                     </button>

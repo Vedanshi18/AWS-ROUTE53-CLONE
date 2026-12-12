@@ -28,7 +28,7 @@ export default function DashboardPage() {
           </p>
           <Link
             href="/hosted-zones"
-            className="inline-flex items-center border border-aws-sidebar-border bg-white px-3 py-2 text-sm font-medium text-aws-link hover:border-aws-orange hover:text-aws-orange-dark"
+            className="inline-flex items-center border border-aws-sidebar-border bg-aws-content px-3 py-2 text-sm font-medium text-aws-link hover:border-aws-orange hover:text-aws-orange-dark"
           >
             Go to Hosted zones
           </Link>

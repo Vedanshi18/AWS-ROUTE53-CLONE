@@ -17,3 +17,6 @@ __pycache__/
 
 coverage/
 .DS_Store
+
+# Temporary local test / agent artifact directories
+.tmp*/

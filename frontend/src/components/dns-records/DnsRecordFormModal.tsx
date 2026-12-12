@@ -187,11 +187,11 @@ export default function DnsRecordFormModal({
               onChange={(event) =>
                 setValues((current) => ({ ...current, name: event.target.value }))
               }
-              className="w-full border border-aws-sidebar-border px-3 py-2 text-sm outline-none focus:border-aws-orange disabled:opacity-60"
+              className="w-full border border-aws-sidebar-border bg-aws-content px-3 py-2 text-sm text-aws-text outline-none focus:border-aws-orange disabled:opacity-60"
               placeholder="www.example.com"
             />
             {fieldErrors.name ? (
-              <p className="mt-1 text-xs text-red-700">{fieldErrors.name}</p>
+              <p className="mt-1 text-xs text-aws-danger-text">{fieldErrors.name}</p>
             ) : (
               <p className="mt-1 text-xs text-aws-text-secondary">
                 Fully qualified name or subdomain for this record.
@@ -216,7 +216,7 @@ export default function DnsRecordFormModal({
                   record_type: event.target.value as DnsRecordType,
                 }))
               }
-              className="w-full border border-aws-sidebar-border px-3 py-2 text-sm disabled:opacity-60"
+              className="w-full border border-aws-sidebar-border bg-aws-content px-3 py-2 text-sm text-aws-text disabled:opacity-60"
             >
               {DNS_RECORD_TYPES.map((type) => (
                 <option key={type} value={type}>
@@ -246,10 +246,10 @@ export default function DnsRecordFormModal({
                   ttl: event.target.valueAsNumber,
                 }))
               }
-              className="w-full border border-aws-sidebar-border px-3 py-2 text-sm outline-none focus:border-aws-orange disabled:opacity-60"
+              className="w-full border border-aws-sidebar-border bg-aws-content px-3 py-2 text-sm text-aws-text outline-none focus:border-aws-orange disabled:opacity-60"
             />
             {fieldErrors.ttl ? (
-              <p className="mt-1 text-xs text-red-700">{fieldErrors.ttl}</p>
+              <p className="mt-1 text-xs text-aws-danger-text">{fieldErrors.ttl}</p>
             ) : (
               <p className="mt-1 text-xs text-aws-text-secondary">
                 Default is 300. Must be 0 or greater.
@@ -275,11 +275,11 @@ export default function DnsRecordFormModal({
                 }))
               }
               rows={4}
-              className="w-full border border-aws-sidebar-border px-3 py-2 font-mono text-sm outline-none focus:border-aws-orange disabled:opacity-60"
+              className="w-full border border-aws-sidebar-border bg-aws-content px-3 py-2 font-mono text-sm text-aws-text outline-none focus:border-aws-orange disabled:opacity-60"
               placeholder={helpers.placeholder}
             />
             {fieldErrors.value ? (
-              <p className="mt-1 text-xs text-red-700">{fieldErrors.value}</p>
+              <p className="mt-1 text-xs text-aws-danger-text">{fieldErrors.value}</p>
             ) : (
               <p className="mt-1 text-xs text-aws-text-secondary">
                 {helpers.helper} Example: {helpers.placeholder}
@@ -288,7 +288,7 @@ export default function DnsRecordFormModal({
           </div>
 
           {error ? (
-            <div className="border border-red-300 bg-red-50 px-3 py-2 text-sm text-red-800">
+            <div className="border border-aws-danger-border bg-aws-danger-bg px-3 py-2 text-sm text-aws-danger-text">
               {error}
             </div>
           ) : null}
@@ -298,7 +298,7 @@ export default function DnsRecordFormModal({
               type="button"
               onClick={onClose}
               disabled={submitting}
-              className="border border-aws-sidebar-border bg-white px-3 py-2 text-sm font-medium text-aws-text disabled:opacity-50"
+              className="border border-aws-sidebar-border bg-aws-content px-3 py-2 text-sm font-medium text-aws-text disabled:opacity-50"
             >
               Cancel
             </button>

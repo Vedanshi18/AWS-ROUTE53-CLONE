@@ -46,12 +46,12 @@ export default function DeleteRecordDialog({
             <span className="font-semibold text-aws-text">{record.name}</span>{" "}
             ({record.record_type})?
           </p>
-          <p className="border border-red-200 bg-red-50 px-3 py-2 text-red-800">
+          <p className="border border-aws-danger-border bg-aws-danger-bg px-3 py-2 text-aws-danger-text">
             This action cannot be undone. Traffic that depends on this record
             may stop resolving correctly.
           </p>
           {error ? (
-            <p className="border border-red-300 bg-red-50 px-3 py-2 text-red-800">
+            <p className="border border-aws-danger-border bg-aws-danger-bg px-3 py-2 text-aws-danger-text">
               {error}
             </p>
           ) : null}
@@ -61,7 +61,7 @@ export default function DeleteRecordDialog({
             type="button"
             onClick={onCancel}
             disabled={submitting}
-            className="border border-aws-sidebar-border bg-white px-3 py-2 text-sm font-medium text-aws-text disabled:opacity-50"
+            className="border border-aws-sidebar-border bg-aws-content px-3 py-2 text-sm font-medium text-aws-text disabled:opacity-50"
           >
             Cancel
           </button>

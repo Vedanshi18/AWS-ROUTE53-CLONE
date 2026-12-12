@@ -61,8 +61,8 @@ export default function SideNav({ open, onClose }: SideNavProps) {
                     onClick={onClose}
                     className={`flex items-center border-l-4 px-3 py-2 text-sm transition-colors ${
                       active
-                        ? "border-aws-orange bg-white font-semibold text-aws-text"
-                        : "border-transparent text-aws-text-secondary hover:bg-white/70 hover:text-aws-text"
+                        ? "border-aws-orange bg-aws-content font-semibold text-aws-text"
+                        : "border-transparent text-aws-text-secondary hover:bg-aws-content/70 hover:text-aws-text"
                     }`}
                     aria-current={active ? "page" : undefined}
                   >

@@ -34,7 +34,7 @@ export default function PaginationBar({
           type="button"
           disabled={!canPrev}
           onClick={() => onPageChange(Math.max(0, skip - limit))}
-          className="border border-aws-sidebar-border bg-white px-2.5 py-1.5 font-medium text-aws-text disabled:cursor-not-allowed disabled:opacity-50"
+          className="border border-aws-sidebar-border bg-aws-content px-2.5 py-1.5 font-medium text-aws-text disabled:cursor-not-allowed disabled:opacity-50"
         >
           Previous
         </button>
@@ -45,7 +45,7 @@ export default function PaginationBar({
           type="button"
           disabled={!canNext}
           onClick={() => onPageChange(skip + limit)}
-          className="border border-aws-sidebar-border bg-white px-2.5 py-1.5 font-medium text-aws-text disabled:cursor-not-allowed disabled:opacity-50"
+          className="border border-aws-sidebar-border bg-aws-content px-2.5 py-1.5 font-medium text-aws-text disabled:cursor-not-allowed disabled:opacity-50"
         >
           Next
         </button>
