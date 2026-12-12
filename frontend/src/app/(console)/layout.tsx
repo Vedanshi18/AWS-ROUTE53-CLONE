@@ -1,3 +1,4 @@
+import AuthGuard from "@/components/auth/AuthGuard";
 import ConsoleShell from "@/components/console/ConsoleShell";
 
 export default function ConsoleLayout({
@@ -5,5 +6,9 @@ export default function ConsoleLayout({
 }: {
   children: React.ReactNode;
 }) {
-  return <ConsoleShell>{children}</ConsoleShell>;
+  return (
+    <AuthGuard mode="requireAuth">
+      <ConsoleShell>{children}</ConsoleShell>
+    </AuthGuard>
+  );
 }

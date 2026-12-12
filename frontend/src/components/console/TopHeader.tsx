@@ -1,10 +1,37 @@
 "use client";
 
+import { useState } from "react";
+import { useRouter } from "next/navigation";
+import { useAuth } from "@/components/auth/AuthProvider";
+import { ApiError } from "@/lib/api";
+
 type TopHeaderProps = {
   onMenuClick: () => void;
 };
 
 export default function TopHeader({ onMenuClick }: TopHeaderProps) {
+  const { user, logout } = useAuth();
+  const router = useRouter();
+  const [loggingOut, setLoggingOut] = useState(false);
+  const [logoutError, setLogoutError] = useState<string | null>(null);
+
+  async function handleLogout() {
+    setLogoutError(null);
+    setLoggingOut(true);
+    try {
+      await logout();
+      router.replace("/login");
+    } catch (error) {
+      const message =
+        error instanceof ApiError
+          ? error.detail
+          : "Logout failed. Please try again.";
+      setLogoutError(message);
+    } finally {
+      setLoggingOut(false);
+    }
+  }
+
   return (
     <header className="sticky top-0 z-50 flex h-12 items-center border-b border-aws-squid-ink-dark bg-aws-squid-ink text-aws-header-text">
       <div className="flex h-full w-full items-center gap-3 px-3 sm:px-4">
@@ -45,10 +72,23 @@ export default function TopHeader({ onMenuClick }: TopHeaderProps) {
             <p className="text-[11px] uppercase tracking-wide text-aws-header-text">
               Account
             </p>
-            <p className="max-w-[140px] truncate font-medium text-white">
-              demo@route53.local
+            <p className="max-w-[160px] truncate font-medium text-white">
+              {user?.email ?? "Signed out"}
             </p>
+            {logoutError ? (
+              <p className="max-w-[160px] truncate text-[10px] text-red-300">
+                {logoutError}
+              </p>
+            ) : null}
           </div>
+          <button
+            type="button"
+            onClick={handleLogout}
+            disabled={loggingOut}
+            className="rounded border border-white/25 px-2.5 py-1.5 text-xs font-medium text-white hover:border-aws-orange hover:text-aws-orange disabled:cursor-not-allowed disabled:opacity-60"
+          >
+            {loggingOut ? "Signing out…" : "Sign out"}
+          </button>
         </div>
       </div>
     </header>
