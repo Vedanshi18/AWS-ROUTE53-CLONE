@@ -11,6 +11,7 @@ from sqlalchemy.orm import Session
 from database import Base, SessionLocal, engine, get_db
 import models
 import schemas
+from settings import get_cors_origins, session_cookie_kwargs
 
 Base.metadata.create_all(bind=engine)
 
@@ -22,7 +23,7 @@ app = FastAPI(
 
 app.add_middleware(
     CORSMiddleware,
-    allow_origins=["http://localhost:3000"],
+    allow_origins=get_cors_origins(),
     allow_credentials=True,
     allow_methods=["*"],
     allow_headers=["*"],
@@ -154,13 +155,12 @@ def login(
     )
     db.commit()
 
+    cookie_kwargs = session_cookie_kwargs()
     response.set_cookie(
         key=SESSION_COOKIE_NAME,
         value=token,
-        httponly=True,
-        samesite="lax",
         max_age=SESSION_DAYS * 24 * 60 * 60,
-        path="/"
+        **cookie_kwargs,
     )
 
     return user
@@ -179,10 +179,10 @@ def logout(
         ).delete()
         db.commit()
 
+    cookie_kwargs = session_cookie_kwargs()
     response.delete_cookie(
         SESSION_COOKIE_NAME,
-        path="/",
-        samesite="lax"
+        **cookie_kwargs,
     )
     return {"message": "Logged out successfully"}
 
