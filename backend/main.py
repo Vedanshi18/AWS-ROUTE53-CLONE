@@ -2,6 +2,7 @@
 import hashlib
 import secrets
 from datetime import datetime, timedelta, timezone
+from typing import Literal
 
 from fastapi import Depends, FastAPI, HTTPException, Query, Request, Response
 from fastapi.middleware.cors import CORSMiddleware
@@ -66,6 +67,17 @@ def _as_utc(value: datetime) -> datetime:
     if value.tzinfo is None:
         return value.replace(tzinfo=timezone.utc)
     return value.astimezone(timezone.utc)
+
+
+def apply_sorting(query, model, sort_by: schemas.SortBy, sort_order: schemas.SortOrder):
+    sortable = {
+        "name": model.name,
+        "created_at": model.created_at,
+    }
+    column = sortable[sort_by]
+    primary = column.asc() if sort_order == "asc" else column.desc()
+    # Secondary id sort keeps ordering deterministic when values tie.
+    return query.order_by(primary, model.id.asc())
 
 
 def get_current_user(
@@ -204,11 +216,19 @@ def create_hosted_zone(
 
 
 # VIEW AND SEARCH HOSTED ZONES
-@app.get("/hosted-zones", response_model=list[schemas.HostedZoneResponse])
+@app.get("/hosted-zones", response_model=schemas.HostedZoneListResponse)
 def get_hosted_zones(
     search: str | None = None,
+    zone_type: Literal["public", "private"] | None = None,
+    is_active: bool | None = None,
     skip: int = Query(default=0, ge=0),
-    limit: int = Query(default=10, ge=1, le=100),
+    limit: int = Query(
+        default=schemas.DEFAULT_PAGE_LIMIT,
+        ge=1,
+        le=schemas.MAX_PAGE_LIMIT
+    ),
+    sort_by: schemas.SortBy = "name",
+    sort_order: schemas.SortOrder = "asc",
     db: Session = Depends(get_db),
     current_user: models.User = Depends(get_current_user)
 ):
@@ -221,7 +241,26 @@ def get_hosted_zones(
             models.HostedZone.name.ilike(f"%{search}%")
         )
 
-    return query.offset(skip).limit(limit).all()
+    if zone_type is not None:
+        query = query.filter(models.HostedZone.zone_type == zone_type)
+
+    if is_active is not None:
+        query = query.filter(models.HostedZone.is_active == is_active)
+
+    total = query.count()
+    items = apply_sorting(
+        query,
+        models.HostedZone,
+        sort_by,
+        sort_order
+    ).offset(skip).limit(limit).all()
+
+    return {
+        "items": items,
+        "total": total,
+        "skip": skip,
+        "limit": limit,
+    }
 
 
 # VIEW SINGLE HOSTED ZONE
@@ -260,7 +299,10 @@ def update_hosted_zone(
 
 
 # DELETE HOSTED ZONE
-@app.delete("/hosted-zones/{zone_id}")
+@app.delete(
+    "/hosted-zones/{zone_id}",
+    response_model=schemas.MessageResponse
+)
 def delete_hosted_zone(
     zone_id: int,
     db: Session = Depends(get_db),
@@ -338,13 +380,20 @@ def create_dns_record(
 # VIEW AND SEARCH DNS RECORDS
 @app.get(
     "/hosted-zones/{zone_id}/records",
-    response_model=list[schemas.DNSRecordResponse]
+    response_model=schemas.DNSRecordListResponse
 )
 def get_dns_records(
     zone_id: int,
     search: str | None = None,
+    record_type: schemas.RecordType | None = None,
     skip: int = Query(default=0, ge=0),
-    limit: int = Query(default=10, ge=1, le=100),
+    limit: int = Query(
+        default=schemas.DEFAULT_PAGE_LIMIT,
+        ge=1,
+        le=schemas.MAX_PAGE_LIMIT
+    ),
+    sort_by: schemas.SortBy = "name",
+    sort_order: schemas.SortOrder = "asc",
     db: Session = Depends(get_db),
     current_user: models.User = Depends(get_current_user)
 ):
@@ -359,7 +408,23 @@ def get_dns_records(
             models.DNSRecord.name.ilike(f"%{search}%")
         )
 
-    return query.offset(skip).limit(limit).all()
+    if record_type is not None:
+        query = query.filter(models.DNSRecord.record_type == record_type)
+
+    total = query.count()
+    items = apply_sorting(
+        query,
+        models.DNSRecord,
+        sort_by,
+        sort_order
+    ).offset(skip).limit(limit).all()
+
+    return {
+        "items": items,
+        "total": total,
+        "skip": skip,
+        "limit": limit,
+    }
 
 
 # VIEW SINGLE DNS RECORD
@@ -410,7 +475,10 @@ def update_dns_record(
 
 
 # DELETE DNS RECORD
-@app.delete("/hosted-zones/{zone_id}/records/{record_id}")
+@app.delete(
+    "/hosted-zones/{zone_id}/records/{record_id}",
+    response_model=schemas.MessageResponse
+)
 def delete_dns_record(
     zone_id: int,
     record_id: int,

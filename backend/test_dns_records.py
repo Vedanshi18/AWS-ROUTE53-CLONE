@@ -15,7 +15,7 @@ from sqlalchemy import create_engine
 from sqlalchemy.orm import sessionmaker
 from sqlalchemy.pool import StaticPool
 
-from database import Base, get_db
+from database import Base, enable_sqlite_foreign_keys, get_db
 import models
 from main import DEMO_EMAIL, DEMO_PASSWORD, app, hash_password
 
@@ -42,6 +42,7 @@ class DNSRecordAPITestCase(unittest.TestCase):
             connect_args={"check_same_thread": False},
             poolclass=StaticPool,
         )
+        enable_sqlite_foreign_keys(self.engine)
         self.TestingSessionLocal = sessionmaker(
             autocommit=False,
             autoflush=False,
@@ -171,15 +172,19 @@ class DNSRecordAPITestCase(unittest.TestCase):
 
         listed = self.client.get(f"/hosted-zones/{self.zone_id}/records")
         self.assertEqual(listed.status_code, 200)
-        self.assertEqual(len(listed.json()), 2)
+        listed_body = listed.json()
+        self.assertEqual(listed_body["total"], 2)
+        self.assertEqual(len(listed_body["items"]), 2)
 
         searched = self.client.get(
             f"/hosted-zones/{self.zone_id}/records",
             params={"search": "mail"},
         )
         self.assertEqual(searched.status_code, 200)
-        self.assertEqual(len(searched.json()), 1)
-        self.assertEqual(searched.json()[0]["name"], "mail.example.com")
+        searched_body = searched.json()
+        self.assertEqual(searched_body["total"], 1)
+        self.assertEqual(len(searched_body["items"]), 1)
+        self.assertEqual(searched_body["items"][0]["name"], "mail.example.com")
 
     def test_get_update_and_delete_record(self):
         created = self._create_record(
