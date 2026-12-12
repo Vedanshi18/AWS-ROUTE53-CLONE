@@ -209,3 +209,130 @@ export function deleteHostedZone(zoneId: number) {
     method: "DELETE",
   });
 }
+
+export const DNS_RECORD_TYPES = [
+  "A",
+  "AAAA",
+  "CNAME",
+  "TXT",
+  "MX",
+  "NS",
+  "PTR",
+  "SRV",
+  "CAA",
+] as const;
+
+export type DnsRecordType = (typeof DNS_RECORD_TYPES)[number];
+
+export type DnsRecord = {
+  id: number;
+  name: string;
+  record_type: DnsRecordType | string;
+  value: string;
+  ttl: number;
+  zone_id: number;
+  created_at: string | null;
+};
+
+export type DnsRecordListResponse = {
+  items: DnsRecord[];
+  total: number;
+  skip: number;
+  limit: number;
+};
+
+export type DnsRecordCreatePayload = {
+  name: string;
+  record_type: DnsRecordType;
+  value: string;
+  ttl?: number;
+};
+
+export type DnsRecordUpdatePayload = {
+  name?: string;
+  record_type?: DnsRecordType;
+  value?: string;
+  ttl?: number;
+};
+
+export type DnsRecordListParams = {
+  search?: string;
+  record_type?: DnsRecordType;
+  skip?: number;
+  limit?: number;
+  sort_by?: SortBy;
+  sort_order?: SortOrder;
+};
+
+function toDnsRecordQueryString(params: DnsRecordListParams): string {
+  const query = new URLSearchParams();
+
+  if (params.search) {
+    query.set("search", params.search);
+  }
+  if (params.record_type) {
+    query.set("record_type", params.record_type);
+  }
+  if (params.skip !== undefined) {
+    query.set("skip", String(params.skip));
+  }
+  if (params.limit !== undefined) {
+    query.set("limit", String(params.limit));
+  }
+  if (params.sort_by) {
+    query.set("sort_by", params.sort_by);
+  }
+  if (params.sort_order) {
+    query.set("sort_order", params.sort_order);
+  }
+
+  const serialized = query.toString();
+  return serialized ? `?${serialized}` : "";
+}
+
+export function listDnsRecords(
+  zoneId: number,
+  params: DnsRecordListParams = {}
+) {
+  return apiFetch<DnsRecordListResponse>(
+    `/hosted-zones/${zoneId}/records${toDnsRecordQueryString(params)}`,
+    { method: "GET" }
+  );
+}
+
+export function getDnsRecord(zoneId: number, recordId: number) {
+  return apiFetch<DnsRecord>(`/hosted-zones/${zoneId}/records/${recordId}`, {
+    method: "GET",
+  });
+}
+
+export function createDnsRecord(
+  zoneId: number,
+  payload: DnsRecordCreatePayload
+) {
+  return apiFetch<DnsRecord>(`/hosted-zones/${zoneId}/records`, {
+    method: "POST",
+    body: payload,
+  });
+}
+
+export function updateDnsRecord(
+  zoneId: number,
+  recordId: number,
+  payload: DnsRecordUpdatePayload
+) {
+  return apiFetch<DnsRecord>(
+    `/hosted-zones/${zoneId}/records/${recordId}`,
+    {
+      method: "PATCH",
+      body: payload,
+    }
+  );
+}
+
+export function deleteDnsRecord(zoneId: number, recordId: number) {
+  return apiFetch<{ message: string }>(
+    `/hosted-zones/${zoneId}/records/${recordId}`,
+    { method: "DELETE" }
+  );
+}

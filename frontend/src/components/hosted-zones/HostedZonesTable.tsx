@@ -1,5 +1,6 @@
 "use client";
 
+import Link from "next/link";
 import type { HostedZone } from "@/lib/api";
 
 type HostedZonesTableProps = {
@@ -106,6 +107,12 @@ export default function HostedZonesTable({
                 </td>
                 <td className="border-b border-aws-sidebar-border px-4 py-3">
                   <div className="flex flex-wrap gap-2">
+                    <Link
+                      href={`/hosted-zones/${zone.id}/records`}
+                      className="border border-aws-sidebar-border bg-white px-2.5 py-1 text-xs font-medium text-aws-link hover:border-aws-orange"
+                    >
+                      View Records
+                    </Link>
                     <button
                       type="button"
                       onClick={() => onEdit(zone)}

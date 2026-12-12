@@ -6,6 +6,7 @@ type PaginationBarProps = {
   limit: number;
   onPageChange: (nextSkip: number) => void;
   disabled?: boolean;
+  itemLabel?: string;
 };
 
 export default function PaginationBar({
@@ -14,6 +15,7 @@ export default function PaginationBar({
   limit,
   onPageChange,
   disabled = false,
+  itemLabel = "zones",
 }: PaginationBarProps) {
   const currentPage = Math.floor(skip / limit) + 1;
   const totalPages = Math.max(1, Math.ceil(total / limit) || 1);
@@ -25,7 +27,7 @@ export default function PaginationBar({
   return (
     <div className="flex flex-col gap-2 border-t border-aws-sidebar-border px-4 py-3 text-xs text-aws-text-secondary sm:flex-row sm:items-center sm:justify-between">
       <span>
-        Showing {from}-{to} of {total} zones
+        Showing {from}-{to} of {total} {itemLabel}
       </span>
       <div className="flex items-center gap-2">
         <button
