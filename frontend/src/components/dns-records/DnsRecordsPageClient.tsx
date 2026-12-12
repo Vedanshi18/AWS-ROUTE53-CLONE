@@ -398,6 +398,7 @@ export default function DnsRecordsPageClient() {
         mode={formMode}
         initialRecord={editingRecord}
         submitting={formSubmitting}
+        zoneName={zone?.name ?? ""}
         error={formError}
         onClose={() => {
           if (!formSubmitting) {

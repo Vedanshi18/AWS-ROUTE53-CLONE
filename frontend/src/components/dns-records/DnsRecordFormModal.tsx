@@ -6,6 +6,7 @@ import {
   type DnsRecord,
   type DnsRecordType,
 } from "@/lib/api";
+import { validateDnsRecordForm } from "@/lib/dns-validation";
 
 export type DnsRecordFormValues = {
   name: string;
@@ -17,6 +18,7 @@ export type DnsRecordFormValues = {
 type DnsRecordFormModalProps = {
   open: boolean;
   mode: "create" | "edit";
+  zoneName: string;
   initialRecord?: DnsRecord | null;
   submitting: boolean;
   error: string | null;
@@ -96,6 +98,7 @@ function buildInitialValues(
 export default function DnsRecordFormModal({
   open,
   mode,
+  zoneName,
   initialRecord,
   submitting,
   error,
@@ -116,22 +119,19 @@ export default function DnsRecordFormModal({
   }
 
   const helpers = VALUE_HELPERS[values.record_type];
+  const zoneApex = zoneName.replace(/\.$/, "");
 
   async function handleSubmit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
     const trimmedName = values.name.trim();
     const trimmedValue = values.value.trim();
-    const nextErrors: { name?: string; value?: string; ttl?: string } = {};
-
-    if (!trimmedName) {
-      nextErrors.name = "Record name is required.";
-    }
-    if (!trimmedValue) {
-      nextErrors.value = "Value is required.";
-    }
-    if (!Number.isFinite(values.ttl) || values.ttl < 0) {
-      nextErrors.ttl = "TTL must be 0 or greater.";
-    }
+    const nextErrors = validateDnsRecordForm({
+      name: trimmedName,
+      recordType: values.record_type,
+      value: trimmedValue,
+      ttl: values.ttl,
+      zoneName,
+    });
 
     if (Object.keys(nextErrors).length > 0) {
       setFieldErrors(nextErrors);
@@ -194,7 +194,8 @@ export default function DnsRecordFormModal({
               <p className="mt-1 text-xs text-aws-danger-text">{fieldErrors.name}</p>
             ) : (
               <p className="mt-1 text-xs text-aws-text-secondary">
-                Fully qualified name or subdomain for this record.
+                Relative labels (www, api.v1, _sip._tcp), &quot;@&quot; / *, or a
+                name under {zoneApex || "this hosted zone"}.
               </p>
             )}
           </div>
