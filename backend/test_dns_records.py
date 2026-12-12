@@ -17,7 +17,7 @@ from sqlalchemy.pool import StaticPool
 
 from database import Base, get_db
 import models
-from main import app
+from main import DEMO_EMAIL, DEMO_PASSWORD, app, hash_password
 
 
 RECORD_TYPES = ["A", "AAAA", "CNAME", "TXT", "MX", "NS", "PTR", "SRV", "CAA"]
@@ -62,8 +62,8 @@ class DNSRecordAPITestCase(unittest.TestCase):
         db = self.TestingSessionLocal()
         try:
             owner = models.User(
-                email="test-owner@route53.local",
-                password_hash="test-only",
+                email=DEMO_EMAIL,
+                password_hash=hash_password(DEMO_PASSWORD),
             )
             db.add(owner)
             db.flush()
@@ -88,6 +88,12 @@ class DNSRecordAPITestCase(unittest.TestCase):
             self.other_zone_id = self.other_zone.id
         finally:
             db.close()
+
+        login = self.client.post(
+            "/auth/login",
+            json={"email": DEMO_EMAIL, "password": DEMO_PASSWORD},
+        )
+        self.assertEqual(login.status_code, 200, login.text)
 
     def tearDown(self):
         app.dependency_overrides.clear()

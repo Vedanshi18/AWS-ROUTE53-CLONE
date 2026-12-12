@@ -3,6 +3,23 @@ from pydantic import BaseModel, Field, field_validator
 from typing import Literal
 
 
+class LoginRequest(BaseModel):
+    email: str = Field(min_length=1, max_length=255)
+    password: str = Field(min_length=1, max_length=255)
+
+
+class UserResponse(BaseModel):
+    id: int
+    email: str
+
+    class Config:
+        from_attributes = True
+
+
+class MessageResponse(BaseModel):
+    message: str
+
+
 RecordType = Literal[
     "A",
     "AAAA",

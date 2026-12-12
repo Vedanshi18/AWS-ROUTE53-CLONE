@@ -1,9 +1,13 @@
 
-from fastapi import FastAPI, Depends, HTTPException, Query
+import hashlib
+import secrets
+from datetime import datetime, timedelta, timezone
+
+from fastapi import Depends, FastAPI, HTTPException, Query, Request, Response
 from fastapi.middleware.cors import CORSMiddleware
 from sqlalchemy.orm import Session
 
-from database import Base, engine, get_db, SessionLocal
+from database import Base, SessionLocal, engine, get_db
 import models
 import schemas
 
@@ -23,27 +27,75 @@ app.add_middleware(
     allow_headers=["*"],
 )
 
+DEMO_EMAIL = "demo@route53.local"
+DEMO_PASSWORD = "demo123"
+SESSION_COOKIE_NAME = "session_token"
+SESSION_DAYS = 7
 
-# Temporary demo owner until authentication is implemented.
+
+def hash_password(password: str) -> str:
+    return hashlib.sha256(password.encode("utf-8")).hexdigest()
+
+
 def create_demo_user():
     db = SessionLocal()
     try:
+        desired_hash = hash_password(DEMO_PASSWORD)
         user = db.query(models.User).filter(
-            models.User.email == "demo@route53.local"
+            models.User.email == DEMO_EMAIL
         ).first()
 
         if not user:
             user = models.User(
-                email="demo@route53.local",
-                password_hash="authentication-not-configured"
+                email=DEMO_EMAIL,
+                password_hash=desired_hash
             )
             db.add(user)
-            db.commit()
+        elif user.password_hash != desired_hash:
+            user.password_hash = desired_hash
+
+        db.commit()
     finally:
         db.close()
 
 
 create_demo_user()
+
+
+def _as_utc(value: datetime) -> datetime:
+    if value.tzinfo is None:
+        return value.replace(tzinfo=timezone.utc)
+    return value.astimezone(timezone.utc)
+
+
+def get_current_user(
+    request: Request,
+    db: Session = Depends(get_db)
+) -> models.User:
+    token = request.cookies.get(SESSION_COOKIE_NAME)
+    if not token:
+        raise HTTPException(status_code=401, detail="Not authenticated")
+
+    auth_session = db.query(models.AuthSession).filter(
+        models.AuthSession.token == token
+    ).first()
+
+    if not auth_session:
+        raise HTTPException(status_code=401, detail="Not authenticated")
+
+    if _as_utc(auth_session.expires_at) < datetime.now(timezone.utc):
+        db.delete(auth_session)
+        db.commit()
+        raise HTTPException(status_code=401, detail="Session expired")
+
+    user = db.query(models.User).filter(
+        models.User.id == auth_session.user_id
+    ).first()
+
+    if not user:
+        raise HTTPException(status_code=401, detail="Not authenticated")
+
+    return user
 
 
 @app.get("/")
@@ -56,6 +108,78 @@ def health():
     return {"status": "healthy"}
 
 
+@app.post("/auth/login", response_model=schemas.UserResponse)
+def login(
+    credentials: schemas.LoginRequest,
+    response: Response,
+    db: Session = Depends(get_db)
+):
+    user = db.query(models.User).filter(
+        models.User.email == credentials.email
+    ).first()
+
+    if (
+        not user
+        or not secrets.compare_digest(
+            user.password_hash,
+            hash_password(credentials.password)
+        )
+    ):
+        raise HTTPException(
+            status_code=401,
+            detail="Invalid email or password"
+        )
+
+    token = secrets.token_urlsafe(32)
+    expires_at = datetime.now(timezone.utc) + timedelta(days=SESSION_DAYS)
+
+    db.add(
+        models.AuthSession(
+            token=token,
+            user_id=user.id,
+            expires_at=expires_at
+        )
+    )
+    db.commit()
+
+    response.set_cookie(
+        key=SESSION_COOKIE_NAME,
+        value=token,
+        httponly=True,
+        samesite="lax",
+        max_age=SESSION_DAYS * 24 * 60 * 60,
+        path="/"
+    )
+
+    return user
+
+
+@app.post("/auth/logout", response_model=schemas.MessageResponse)
+def logout(
+    request: Request,
+    response: Response,
+    db: Session = Depends(get_db)
+):
+    token = request.cookies.get(SESSION_COOKIE_NAME)
+    if token:
+        db.query(models.AuthSession).filter(
+            models.AuthSession.token == token
+        ).delete()
+        db.commit()
+
+    response.delete_cookie(
+        SESSION_COOKIE_NAME,
+        path="/",
+        samesite="lax"
+    )
+    return {"message": "Logged out successfully"}
+
+
+@app.get("/auth/me", response_model=schemas.UserResponse)
+def get_me(current_user: models.User = Depends(get_current_user)):
+    return current_user
+
+
 # CREATE HOSTED ZONE
 @app.post(
     "/hosted-zones",
@@ -64,15 +188,12 @@ def health():
 )
 def create_hosted_zone(
     zone: schemas.HostedZoneCreate,
-    db: Session = Depends(get_db)
+    db: Session = Depends(get_db),
+    current_user: models.User = Depends(get_current_user)
 ):
-    owner = db.query(models.User).filter(
-        models.User.email == "demo@route53.local"
-    ).first()
-
     new_zone = models.HostedZone(
         **zone.model_dump(),
-        owner_id=owner.id
+        owner_id=current_user.id
     )
 
     db.add(new_zone)
@@ -88,9 +209,12 @@ def get_hosted_zones(
     search: str | None = None,
     skip: int = Query(default=0, ge=0),
     limit: int = Query(default=10, ge=1, le=100),
-    db: Session = Depends(get_db)
+    db: Session = Depends(get_db),
+    current_user: models.User = Depends(get_current_user)
 ):
-    query = db.query(models.HostedZone)
+    query = db.query(models.HostedZone).filter(
+        models.HostedZone.owner_id == current_user.id
+    )
 
     if search:
         query = query.filter(
@@ -107,16 +231,10 @@ def get_hosted_zones(
 )
 def get_hosted_zone(
     zone_id: int,
-    db: Session = Depends(get_db)
+    db: Session = Depends(get_db),
+    current_user: models.User = Depends(get_current_user)
 ):
-    zone = db.query(models.HostedZone).filter(
-        models.HostedZone.id == zone_id
-    ).first()
-
-    if not zone:
-        raise HTTPException(status_code=404, detail="Hosted zone not found")
-
-    return zone
+    return get_hosted_zone_or_404(zone_id, db, current_user.id)
 
 
 # UPDATE HOSTED ZONE
@@ -127,14 +245,10 @@ def get_hosted_zone(
 def update_hosted_zone(
     zone_id: int,
     updates: schemas.HostedZoneUpdate,
-    db: Session = Depends(get_db)
+    db: Session = Depends(get_db),
+    current_user: models.User = Depends(get_current_user)
 ):
-    zone = db.query(models.HostedZone).filter(
-        models.HostedZone.id == zone_id
-    ).first()
-
-    if not zone:
-        raise HTTPException(status_code=404, detail="Hosted zone not found")
+    zone = get_hosted_zone_or_404(zone_id, db, current_user.id)
 
     for key, value in updates.model_dump(exclude_unset=True).items():
         setattr(zone, key, value)
@@ -149,14 +263,10 @@ def update_hosted_zone(
 @app.delete("/hosted-zones/{zone_id}")
 def delete_hosted_zone(
     zone_id: int,
-    db: Session = Depends(get_db)
+    db: Session = Depends(get_db),
+    current_user: models.User = Depends(get_current_user)
 ):
-    zone = db.query(models.HostedZone).filter(
-        models.HostedZone.id == zone_id
-    ).first()
-
-    if not zone:
-        raise HTTPException(status_code=404, detail="Hosted zone not found")
+    zone = get_hosted_zone_or_404(zone_id, db, current_user.id)
 
     db.delete(zone)
     db.commit()
@@ -164,9 +274,14 @@ def delete_hosted_zone(
     return {"message": "Hosted zone deleted successfully"}
 
 
-def get_hosted_zone_or_404(zone_id: int, db: Session) -> models.HostedZone:
+def get_hosted_zone_or_404(
+    zone_id: int,
+    db: Session,
+    owner_id: int
+) -> models.HostedZone:
     zone = db.query(models.HostedZone).filter(
-        models.HostedZone.id == zone_id
+        models.HostedZone.id == zone_id,
+        models.HostedZone.owner_id == owner_id
     ).first()
 
     if not zone:
@@ -178,9 +293,10 @@ def get_hosted_zone_or_404(zone_id: int, db: Session) -> models.HostedZone:
 def get_dns_record_in_zone_or_404(
     zone_id: int,
     record_id: int,
-    db: Session
+    db: Session,
+    owner_id: int
 ) -> models.DNSRecord:
-    get_hosted_zone_or_404(zone_id, db)
+    get_hosted_zone_or_404(zone_id, db, owner_id)
 
     record = db.query(models.DNSRecord).filter(
         models.DNSRecord.id == record_id,
@@ -202,9 +318,10 @@ def get_dns_record_in_zone_or_404(
 def create_dns_record(
     zone_id: int,
     record: schemas.DNSRecordCreate,
-    db: Session = Depends(get_db)
+    db: Session = Depends(get_db),
+    current_user: models.User = Depends(get_current_user)
 ):
-    get_hosted_zone_or_404(zone_id, db)
+    get_hosted_zone_or_404(zone_id, db, current_user.id)
 
     new_record = models.DNSRecord(
         **record.model_dump(),
@@ -228,9 +345,10 @@ def get_dns_records(
     search: str | None = None,
     skip: int = Query(default=0, ge=0),
     limit: int = Query(default=10, ge=1, le=100),
-    db: Session = Depends(get_db)
+    db: Session = Depends(get_db),
+    current_user: models.User = Depends(get_current_user)
 ):
-    get_hosted_zone_or_404(zone_id, db)
+    get_hosted_zone_or_404(zone_id, db, current_user.id)
 
     query = db.query(models.DNSRecord).filter(
         models.DNSRecord.zone_id == zone_id
@@ -252,9 +370,15 @@ def get_dns_records(
 def get_dns_record(
     zone_id: int,
     record_id: int,
-    db: Session = Depends(get_db)
+    db: Session = Depends(get_db),
+    current_user: models.User = Depends(get_current_user)
 ):
-    return get_dns_record_in_zone_or_404(zone_id, record_id, db)
+    return get_dns_record_in_zone_or_404(
+        zone_id,
+        record_id,
+        db,
+        current_user.id
+    )
 
 
 # UPDATE DNS RECORD
@@ -266,9 +390,15 @@ def update_dns_record(
     zone_id: int,
     record_id: int,
     updates: schemas.DNSRecordUpdate,
-    db: Session = Depends(get_db)
+    db: Session = Depends(get_db),
+    current_user: models.User = Depends(get_current_user)
 ):
-    record = get_dns_record_in_zone_or_404(zone_id, record_id, db)
+    record = get_dns_record_in_zone_or_404(
+        zone_id,
+        record_id,
+        db,
+        current_user.id
+    )
 
     for key, value in updates.model_dump(exclude_unset=True).items():
         setattr(record, key, value)
@@ -284,9 +414,15 @@ def update_dns_record(
 def delete_dns_record(
     zone_id: int,
     record_id: int,
-    db: Session = Depends(get_db)
+    db: Session = Depends(get_db),
+    current_user: models.User = Depends(get_current_user)
 ):
-    record = get_dns_record_in_zone_or_404(zone_id, record_id, db)
+    record = get_dns_record_in_zone_or_404(
+        zone_id,
+        record_id,
+        db,
+        current_user.id
+    )
 
     db.delete(record)
     db.commit()
