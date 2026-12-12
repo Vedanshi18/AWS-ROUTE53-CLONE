@@ -101,3 +101,111 @@ export function getMeRequest() {
     method: "GET",
   });
 }
+
+export type ZoneType = "public" | "private";
+export type SortBy = "name" | "created_at";
+export type SortOrder = "asc" | "desc";
+
+export type HostedZone = {
+  id: number;
+  name: string;
+  description: string | null;
+  zone_type: ZoneType | string;
+  is_active: boolean;
+  created_at: string | null;
+};
+
+export type HostedZoneListResponse = {
+  items: HostedZone[];
+  total: number;
+  skip: number;
+  limit: number;
+};
+
+export type HostedZoneCreatePayload = {
+  name: string;
+  description?: string | null;
+  zone_type?: ZoneType;
+};
+
+export type HostedZoneUpdatePayload = {
+  name?: string;
+  description?: string | null;
+  zone_type?: ZoneType;
+  is_active?: boolean;
+};
+
+export type HostedZoneListParams = {
+  search?: string;
+  zone_type?: ZoneType;
+  is_active?: boolean;
+  skip?: number;
+  limit?: number;
+  sort_by?: SortBy;
+  sort_order?: SortOrder;
+};
+
+function toQueryString(params: HostedZoneListParams): string {
+  const query = new URLSearchParams();
+
+  if (params.search) {
+    query.set("search", params.search);
+  }
+  if (params.zone_type) {
+    query.set("zone_type", params.zone_type);
+  }
+  if (params.is_active !== undefined) {
+    query.set("is_active", String(params.is_active));
+  }
+  if (params.skip !== undefined) {
+    query.set("skip", String(params.skip));
+  }
+  if (params.limit !== undefined) {
+    query.set("limit", String(params.limit));
+  }
+  if (params.sort_by) {
+    query.set("sort_by", params.sort_by);
+  }
+  if (params.sort_order) {
+    query.set("sort_order", params.sort_order);
+  }
+
+  const serialized = query.toString();
+  return serialized ? `?${serialized}` : "";
+}
+
+export function listHostedZones(params: HostedZoneListParams = {}) {
+  return apiFetch<HostedZoneListResponse>(
+    `/hosted-zones${toQueryString(params)}`,
+    { method: "GET" }
+  );
+}
+
+export function getHostedZone(zoneId: number) {
+  return apiFetch<HostedZone>(`/hosted-zones/${zoneId}`, {
+    method: "GET",
+  });
+}
+
+export function createHostedZone(payload: HostedZoneCreatePayload) {
+  return apiFetch<HostedZone>("/hosted-zones", {
+    method: "POST",
+    body: payload,
+  });
+}
+
+export function updateHostedZone(
+  zoneId: number,
+  payload: HostedZoneUpdatePayload
+) {
+  return apiFetch<HostedZone>(`/hosted-zones/${zoneId}`, {
+    method: "PATCH",
+    body: payload,
+  });
+}
+
+export function deleteHostedZone(zoneId: number) {
+  return apiFetch<{ message: string }>(`/hosted-zones/${zoneId}`, {
+    method: "DELETE",
+  });
+}

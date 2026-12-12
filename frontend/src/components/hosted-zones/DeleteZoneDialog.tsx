@@ -1,0 +1,79 @@
+"use client";
+
+import type { HostedZone } from "@/lib/api";
+
+type DeleteZoneDialogProps = {
+  open: boolean;
+  zone: HostedZone | null;
+  submitting: boolean;
+  error: string | null;
+  onCancel: () => void;
+  onConfirm: () => Promise<void> | void;
+};
+
+export default function DeleteZoneDialog({
+  open,
+  zone,
+  submitting,
+  error,
+  onCancel,
+  onConfirm,
+}: DeleteZoneDialogProps) {
+  if (!open || !zone) {
+    return null;
+  }
+
+  return (
+    <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/40 px-4">
+      <div
+        role="alertdialog"
+        aria-modal="true"
+        aria-labelledby="delete-zone-title"
+        aria-describedby="delete-zone-description"
+        className="w-full max-w-md border border-aws-sidebar-border bg-aws-content shadow-lg"
+      >
+        <div className="border-b border-aws-sidebar-border px-4 py-3">
+          <h2
+            id="delete-zone-title"
+            className="text-base font-semibold text-aws-text"
+          >
+            Delete hosted zone
+          </h2>
+        </div>
+        <div className="space-y-3 px-4 py-4 text-sm leading-6 text-aws-text-secondary">
+          <p id="delete-zone-description">
+            Are you sure you want to delete{" "}
+            <span className="font-semibold text-aws-text">{zone.name}</span>?
+          </p>
+          <p className="border border-red-200 bg-red-50 px-3 py-2 text-red-800">
+            This action will also delete all DNS records associated with this
+            hosted zone.
+          </p>
+          {error ? (
+            <p className="border border-red-300 bg-red-50 px-3 py-2 text-red-800">
+              {error}
+            </p>
+          ) : null}
+        </div>
+        <div className="flex justify-end gap-2 border-t border-aws-sidebar-border px-4 py-3">
+          <button
+            type="button"
+            onClick={onCancel}
+            disabled={submitting}
+            className="border border-aws-sidebar-border bg-white px-3 py-2 text-sm font-medium text-aws-text disabled:opacity-50"
+          >
+            Cancel
+          </button>
+          <button
+            type="button"
+            onClick={() => void onConfirm()}
+            disabled={submitting}
+            className="border border-red-700 bg-red-700 px-3 py-2 text-sm font-semibold text-white hover:bg-red-800 disabled:cursor-not-allowed disabled:opacity-60"
+          >
+            {submitting ? "Deleting…" : "Delete hosted zone"}
+          </button>
+        </div>
+      </div>
+    </div>
+  );
+}
