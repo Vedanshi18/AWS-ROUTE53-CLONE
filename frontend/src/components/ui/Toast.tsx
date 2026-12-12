@@ -21,8 +21,8 @@ export default function Toast({ toast, onClose }: ToastProps) {
     <div
       className={`fixed right-4 bottom-4 z-[60] max-w-sm border px-4 py-3 text-sm shadow-md ${
         isSuccess
-          ? "border-green-700 bg-green-50 text-green-900"
-          : "border-red-300 bg-red-50 text-red-800"
+          ? "border-aws-success-border bg-aws-success-bg text-aws-success-text"
+          : "border-aws-danger-border bg-aws-danger-bg text-aws-danger-text"
       }`}
       role="status"
       aria-live="polite"

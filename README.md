@@ -8,17 +8,17 @@ A learning-oriented clone of core Amazon Route 53 console flows: cookie-based au
 | --- | --- |
 | Frontend | Next.js 16 (App Router) + React 19 + TypeScript + Tailwind CSS |
 | Backend | FastAPI + SQLAlchemy |
-| Database | SQLite (`backend/route53.db`, created automatically) |
-| Auth | HTTP-only cookie `session_token` (7-day expiry, `SameSite=Lax`) |
+| Database | SQLite by default (`sqlite:///./route53.db` → `backend/route53.db` when started from `backend/`) |
+| Auth | HTTP-only cookie `session_token` (7-day expiry; `SameSite` defaults to `Lax`) |
 
 High-level flow:
 
 1. Browser talks to the Next.js app (default `http://localhost:3000`).
 2. Frontend calls the FastAPI API (default `http://localhost:8000`) with `credentials: "include"`.
 3. Protected zone/record routes require a valid session cookie.
-4. SQLAlchemy persists users, sessions, hosted zones, and DNS records in SQLite.
+4. SQLAlchemy persists users, sessions, hosted zones, and DNS records (SQLite by default).
 
-CORS on the API allows `http://localhost:3000` with credentials.
+CORS on the API defaults to `http://localhost:3000` with credentials (override with `CORS_ORIGINS`).
 
 ## Features implemented
 
@@ -27,6 +27,9 @@ CORS on the API allows `http://localhost:3000` with credentials.
 - DNS records UI nested under `/hosted-zones/[zoneId]/records`: list, search, filter by type, sort, paginate, create, edit, delete
 - Supported record types: `A`, `AAAA`, `CNAME`, `TXT`, `MX`, `NS`, `PTR`, `SRV`, `CAA`
 - Owner-scoped access (zones/records return 404 for other users or missing IDs)
+- **DNS records export** (JSON and BIND zone file) for the currently selected hosted zone
+- **Dark / light theme** toggle in the console header (preference stored in `localStorage` as `route53-theme`)
+- **Keyboard shortcuts**: `/` focus search, `N` create form, `Escape` close modal/help, `?` shortcuts help
 
 Placeholder console nav links (Health checks, Traffic policies, Resolver, Profiles) are present in the shell but are not implemented as product features.
 
@@ -52,23 +55,28 @@ pip install -r requirements.txt
 uvicorn main:app --reload --host 127.0.0.1 --port 8000
 ```
 
-Backend dependencies (`requirements.txt`): `fastapi`, `uvicorn[standard]`, `sqlalchemy`, `httpx`.
+Backend dependencies (`requirements.txt`): `fastapi`, `uvicorn[standard]`, `sqlalchemy`, `httpx`, `psycopg[binary]`.
+
+`psycopg[binary]` is included so the engine can talk to PostgreSQL when `DATABASE_URL` is a Postgres URL. Local development still defaults to SQLite and does not require a Postgres server.
 
 On startup the API:
 
-- Creates SQLite tables if missing
+- Creates tables if missing
 - Ensures a demo user exists (see [Demo credentials](#demo-credentials))
-- Enables SQLite foreign keys (`PRAGMA foreign_keys=ON`)
+- Enables SQLite foreign keys (`PRAGMA foreign_keys=ON`) when using SQLite
 
-Database file path (hardcoded in `backend/database.py`):
+### Backend environment variables
 
-```text
-sqlite:///./route53.db
-```
+Defined in `backend/settings.py`. There is **no** required backend `.env` file for local development.
 
-That resolves to `backend/route53.db` when the API is started from the `backend/` directory. The `*.db` file is gitignored.
+| Variable | Required | Default | Purpose |
+| --- | --- | --- | --- |
+| `DATABASE_URL` | No | `sqlite:///./route53.db` | SQLAlchemy database URL. Empty/unset uses the SQLite default. `postgres://` and `postgresql://` are normalized to `postgresql+psycopg://`. |
+| `CORS_ORIGINS` | No | `http://localhost:3000` | Comma-separated allowed origins for credentialed CORS. `*` is rejected. |
+| `COOKIE_SECURE` | No | `false` | When `true`/`1`/`yes`/`on`, sets the session cookie `Secure` flag (needed for HTTPS). |
+| `COOKIE_SAMESITE` | No | `lax` | Session cookie `SameSite` value: `lax`, `strict`, or `none`. |
 
-There is **no** required backend `.env` file for local development. The SQLite URL is not read from an environment variable in the current code.
+With the default SQLite URL, the database file is `backend/route53.db` when the API is started from the `backend/` directory. The `*.db` file is gitignored.
 
 Useful URLs:
 
@@ -122,6 +130,34 @@ Created automatically when the backend starts (`backend/main.py`):
 | Password | `demo123` |
 
 The login page pre-fills the demo email. Use the password above to sign in.
+
+## Optional console features
+
+### DNS records export
+
+On `/hosted-zones/[zoneId]/records`, the **Export** menu downloads all records for that hosted zone (not only the current table page):
+
+- **Export as JSON** → `{zone-name}-dns-records.json` with `name`, `type`, `ttl`, and `value`
+- **Export as BIND zone file** → `{zone-name}.zone` (readable BIND-style content)
+
+Empty zones still download a valid empty export file.
+
+### Dark / light mode
+
+The console header includes a **Dark** / **Light** toggle. The choice is stored in `localStorage` under `route53-theme` and restored on load (with a small boot script to reduce theme flash).
+
+### Keyboard shortcuts
+
+Available in the authenticated console (ignored while typing in inputs/textareas/selects, except Escape):
+
+| Shortcut | Action |
+| --- | --- |
+| `/` | Focus the page search field (when present) |
+| `N` | Open the create form on Hosted Zones or DNS Records |
+| `Escape` | Close the open modal/dialog or the shortcuts help |
+| `?` | Show the keyboard shortcuts help dialog |
+
+A **?** button in the header also opens the help dialog.
 
 ## Database schema
 
@@ -182,7 +218,7 @@ Relationships:
 | Detail | Value |
 | --- | --- |
 | Cookie name | `session_token` |
-| Flags | `HttpOnly`, `SameSite=Lax`, `Path=/` |
+| Flags | `HttpOnly`, `Path=/`; `Secure` from `COOKIE_SECURE` (default off); `SameSite` from `COOKIE_SAMESITE` (default `lax`) |
 | Lifetime | 7 days (`max_age` + `expires_at`) |
 | Public endpoints | `GET /`, `GET /health`, `POST /auth/login` |
 | Protected endpoints | All `/auth/me`, `/hosted-zones…` routes (including nested records) |
@@ -240,16 +276,16 @@ The API stores each record’s data in a **single `value` string**. It does not 
 From `backend/` with the virtualenv activated:
 
 ```bash
-python -m unittest test_auth.py test_dns_records.py test_hardening.py -v
+python -m unittest test_auth.py test_dns_records.py test_hardening.py test_settings.py test_postgres_readiness.py -v
 ```
 
 Windows (venv python explicitly):
 
 ```powershell
-.\.venv\Scripts\python.exe -m unittest test_auth.py test_dns_records.py test_hardening.py -v
+.\.venv\Scripts\python.exe -m unittest test_auth.py test_dns_records.py test_hardening.py test_settings.py test_postgres_readiness.py -v
 ```
 
-These suites cover authentication/session behavior, hosted-zone CRUD regressions, DNS record CRUD/filters/ownership, and hardening cases (pagination bounds, sorting, blank names).
+These suites cover authentication/session behavior, hosted-zone CRUD regressions, DNS record CRUD/filters/ownership, hardening cases (pagination bounds, sorting, blank names), env-driven settings (`DATABASE_URL`, CORS, cookies), and Postgres driver readiness.
 
 ## Frontend routes (console)
 
@@ -258,7 +294,7 @@ These suites cover authentication/session behavior, hosted-zone CRUD regressions
 | `/login` | Sign in |
 | `/` | Dashboard (console home) |
 | `/hosted-zones` | Hosted zones management UI |
-| `/hosted-zones/[zoneId]/records` | DNS records for one zone |
+| `/hosted-zones/[zoneId]/records` | DNS records for one zone (includes Export) |
 
 ## Hosted demo
 
@@ -269,24 +305,41 @@ No hosted demo URL is configured in this repository. Local development uses `loc
 ```text
 Route53-Clone/
 ├── README.md                 # This file
+├── .gitignore
 ├── backend/
 │   ├── main.py               # FastAPI app + routes
 │   ├── models.py             # SQLAlchemy models
 │   ├── schemas.py            # Pydantic request/response models
-│   ├── database.py           # SQLite engine/session
+│   ├── database.py           # Engine/session (SQLite default; Postgres-ready)
+│   ├── settings.py           # DATABASE_URL, CORS_ORIGINS, cookie settings
 │   ├── requirements.txt
 │   ├── test_auth.py
 │   ├── test_dns_records.py
-│   └── test_hardening.py
+│   ├── test_hardening.py
+│   ├── test_settings.py
+│   └── test_postgres_readiness.py
 └── frontend/
     ├── package.json
     └── src/
-        ├── app/              # Next.js App Router pages
-        ├── components/       # Auth, console, zones, DNS UI
-        └── lib/              # API client + config
+        ├── app/                 # Next.js App Router pages (+ theme boot in layout)
+        ├── components/
+        │   ├── auth/            # AuthProvider, AuthGuard
+        │   ├── console/         # Shell, nav, header (theme + shortcuts entry)
+        │   ├── dns-records/     # Records UI + ExportRecordsMenu
+        │   ├── hosted-zones/    # Zones UI
+        │   ├── shortcuts/       # Keyboard shortcuts provider + help dialog
+        │   ├── theme/           # Dark/light ThemeProvider
+        │   └── ui/              # Toast notifications
+        └── lib/
+            ├── api.ts           # Frontend API client
+            ├── config.ts        # NEXT_PUBLIC_API_BASE_URL
+            └── dns-export.ts    # JSON + BIND export helpers
 ```
+
 
 ## Notes
 
 - `frontend/README.md` is the default create-next-app template and is **not** the project documentation. Use this root README instead.
+- `docs/VIVA_GUIDE.md` is a short viva/demo Q&A aligned with this codebase.
 - Do not commit secrets, local `.env` files, or `*.db` databases (already covered by `.gitignore`).
+- Temporary local test directories matching `.tmp*/` are gitignored and should not be committed.

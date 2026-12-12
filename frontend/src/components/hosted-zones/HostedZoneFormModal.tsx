@@ -114,11 +114,11 @@ export default function HostedZoneFormModal({
               onChange={(event) =>
                 setValues((current) => ({ ...current, name: event.target.value }))
               }
-              className="w-full border border-aws-sidebar-border px-3 py-2 text-sm outline-none focus:border-aws-orange disabled:opacity-60"
+              className="w-full border border-aws-sidebar-border bg-aws-content px-3 py-2 text-sm text-aws-text outline-none focus:border-aws-orange disabled:opacity-60"
               placeholder="example.com"
             />
             {fieldErrors.name ? (
-              <p className="mt-1 text-xs text-red-700">{fieldErrors.name}</p>
+              <p className="mt-1 text-xs text-aws-danger-text">{fieldErrors.name}</p>
             ) : null}
           </div>
 
@@ -140,7 +140,7 @@ export default function HostedZoneFormModal({
                 }))
               }
               rows={3}
-              className="w-full border border-aws-sidebar-border px-3 py-2 text-sm outline-none focus:border-aws-orange disabled:opacity-60"
+              className="w-full border border-aws-sidebar-border bg-aws-content px-3 py-2 text-sm text-aws-text outline-none focus:border-aws-orange disabled:opacity-60"
               placeholder="Optional description"
             />
           </div>
@@ -162,7 +162,7 @@ export default function HostedZoneFormModal({
                   zone_type: event.target.value as ZoneType,
                 }))
               }
-              className="w-full border border-aws-sidebar-border px-3 py-2 text-sm disabled:opacity-60"
+              className="w-full border border-aws-sidebar-border bg-aws-content px-3 py-2 text-sm text-aws-text disabled:opacity-60"
             >
               <option value="public">Public</option>
               <option value="private">Private</option>
@@ -187,7 +187,7 @@ export default function HostedZoneFormModal({
           ) : null}
 
           {error ? (
-            <div className="border border-red-300 bg-red-50 px-3 py-2 text-sm text-red-800">
+            <div className="border border-aws-danger-border bg-aws-danger-bg px-3 py-2 text-sm text-aws-danger-text">
               {error}
             </div>
           ) : null}
@@ -197,7 +197,7 @@ export default function HostedZoneFormModal({
               type="button"
               onClick={onClose}
               disabled={submitting}
-              className="border border-aws-sidebar-border bg-white px-3 py-2 text-sm font-medium text-aws-text disabled:opacity-50"
+              className="border border-aws-sidebar-border bg-aws-content px-3 py-2 text-sm font-medium text-aws-text disabled:opacity-50"
             >
               Cancel
             </button>

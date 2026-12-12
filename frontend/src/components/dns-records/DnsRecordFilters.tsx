@@ -32,7 +32,8 @@ export default function DnsRecordFilters({
             onChange({ ...values, search: event.target.value })
           }
           placeholder="Search by record name"
-          className="border border-aws-sidebar-border bg-white px-3 py-2 text-sm text-aws-text outline-none focus:border-aws-orange disabled:opacity-60 lg:w-56"
+          data-shortcut-search
+          className="border border-aws-sidebar-border bg-aws-content px-3 py-2 text-sm text-aws-text outline-none focus:border-aws-orange disabled:opacity-60 lg:w-56"
           aria-label="Search DNS records"
         />
         <select
@@ -45,7 +46,7 @@ export default function DnsRecordFilters({
                 .value as DnsRecordFilterValues["recordType"],
             })
           }
-          className="border border-aws-sidebar-border bg-white px-3 py-2 text-sm text-aws-text disabled:opacity-60"
+          className="border border-aws-sidebar-border bg-aws-content px-3 py-2 text-sm text-aws-text disabled:opacity-60"
           aria-label="Filter by record type"
         >
           <option value="">All record types</option>
@@ -65,7 +66,7 @@ export default function DnsRecordFilters({
             ];
             onChange({ ...values, sortBy, sortOrder });
           }}
-          className="border border-aws-sidebar-border bg-white px-3 py-2 text-sm text-aws-text disabled:opacity-60"
+          className="border border-aws-sidebar-border bg-aws-content px-3 py-2 text-sm text-aws-text disabled:opacity-60"
           aria-label="Sort DNS records"
         >
           <option value="name:asc">Name (A-Z)</option>

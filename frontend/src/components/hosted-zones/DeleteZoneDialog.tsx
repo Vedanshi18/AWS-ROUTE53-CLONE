@@ -45,12 +45,12 @@ export default function DeleteZoneDialog({
             Are you sure you want to delete{" "}
             <span className="font-semibold text-aws-text">{zone.name}</span>?
           </p>
-          <p className="border border-red-200 bg-red-50 px-3 py-2 text-red-800">
+          <p className="border border-aws-danger-border bg-aws-danger-bg px-3 py-2 text-aws-danger-text">
             This action will also delete all DNS records associated with this
             hosted zone.
           </p>
           {error ? (
-            <p className="border border-red-300 bg-red-50 px-3 py-2 text-red-800">
+            <p className="border border-aws-danger-border bg-aws-danger-bg px-3 py-2 text-aws-danger-text">
               {error}
             </p>
           ) : null}
@@ -60,7 +60,7 @@ export default function DeleteZoneDialog({
             type="button"
             onClick={onCancel}
             disabled={submitting}
-            className="border border-aws-sidebar-border bg-white px-3 py-2 text-sm font-medium text-aws-text disabled:opacity-50"
+            className="border border-aws-sidebar-border bg-aws-content px-3 py-2 text-sm font-medium text-aws-text disabled:opacity-50"
           >
             Cancel
           </button>

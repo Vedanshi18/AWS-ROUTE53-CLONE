@@ -3,6 +3,8 @@
 import { useState } from "react";
 import { useRouter } from "next/navigation";
 import { useAuth } from "@/components/auth/AuthProvider";
+import { useShortcuts } from "@/components/shortcuts/ShortcutsProvider";
+import { useTheme } from "@/components/theme/ThemeProvider";
 import { ApiError } from "@/lib/api";
 
 type TopHeaderProps = {
@@ -11,6 +13,8 @@ type TopHeaderProps = {
 
 export default function TopHeader({ onMenuClick }: TopHeaderProps) {
   const { user, logout } = useAuth();
+  const { theme, toggleTheme } = useTheme();
+  const { openHelp } = useShortcuts();
   const router = useRouter();
   const [loggingOut, setLoggingOut] = useState(false);
   const [logoutError, setLogoutError] = useState<string | null>(null);
@@ -52,7 +56,7 @@ export default function TopHeader({ onMenuClick }: TopHeaderProps) {
           <span className="text-sm font-semibold tracking-wide text-white">
             AWS
           </span>
-          <span className="hidden h-4 w-px bg-white/25 sm:block" aria-hidden="true" />
+          <span className="hidden h-4 w-px bg-aws-content/25 sm:block" aria-hidden="true" />
           <div className="min-w-0">
             <p className="truncate text-sm font-semibold text-white">Route 53</p>
             <p className="hidden truncate text-[11px] text-aws-header-text sm:block">
@@ -61,7 +65,7 @@ export default function TopHeader({ onMenuClick }: TopHeaderProps) {
           </div>
         </div>
 
-        <div className="ml-auto flex items-center gap-3 text-xs sm:gap-4">
+        <div className="ml-auto flex items-center gap-2 text-xs sm:gap-3">
           <div className="hidden text-right md:block">
             <p className="text-[11px] uppercase tracking-wide text-aws-header-text">
               Region
@@ -81,6 +85,26 @@ export default function TopHeader({ onMenuClick }: TopHeaderProps) {
               </p>
             ) : null}
           </div>
+          <button
+            type="button"
+            onClick={toggleTheme}
+            className="rounded border border-white/25 px-2.5 py-1.5 text-xs font-medium text-white hover:border-aws-orange hover:text-aws-orange"
+            aria-label={
+              theme === "dark" ? "Switch to light theme" : "Switch to dark theme"
+            }
+            title={theme === "dark" ? "Light mode" : "Dark mode"}
+          >
+            {theme === "dark" ? "Light" : "Dark"}
+          </button>
+          <button
+            type="button"
+            onClick={openHelp}
+            className="hidden rounded border border-white/25 px-2.5 py-1.5 text-xs font-medium text-white hover:border-aws-orange hover:text-aws-orange sm:inline-flex"
+            aria-label="Keyboard shortcuts"
+            title="Keyboard shortcuts (?)"
+          >
+            ?
+          </button>
           <button
             type="button"
             onClick={handleLogout}

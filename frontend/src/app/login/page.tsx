@@ -97,10 +97,10 @@ function LoginForm() {
               autoComplete="username"
               value={email}
               onChange={(event) => setEmail(event.target.value)}
-              className="w-full border border-aws-sidebar-border bg-white px-3 py-2 text-sm text-aws-text outline-none focus:border-aws-orange"
+              className="w-full border border-aws-sidebar-border bg-aws-content px-3 py-2 text-sm text-aws-text outline-none focus:border-aws-orange"
             />
             {fieldErrors.email ? (
-              <p className="mt-1 text-xs text-red-700">{fieldErrors.email}</p>
+              <p className="mt-1 text-xs text-aws-danger-text">{fieldErrors.email}</p>
             ) : null}
           </div>
 
@@ -118,15 +118,15 @@ function LoginForm() {
               autoComplete="current-password"
               value={password}
               onChange={(event) => setPassword(event.target.value)}
-              className="w-full border border-aws-sidebar-border bg-white px-3 py-2 text-sm text-aws-text outline-none focus:border-aws-orange"
+              className="w-full border border-aws-sidebar-border bg-aws-content px-3 py-2 text-sm text-aws-text outline-none focus:border-aws-orange"
             />
             {fieldErrors.password ? (
-              <p className="mt-1 text-xs text-red-700">{fieldErrors.password}</p>
+              <p className="mt-1 text-xs text-aws-danger-text">{fieldErrors.password}</p>
             ) : null}
           </div>
 
           {formError ? (
-            <div className="border border-red-300 bg-red-50 px-3 py-2 text-sm text-red-800">
+            <div className="border border-aws-danger-border bg-aws-danger-bg px-3 py-2 text-sm text-aws-danger-text">
               {formError}
             </div>
           ) : null}

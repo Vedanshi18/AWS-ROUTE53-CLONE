@@ -11,7 +11,12 @@ import DnsRecordFormModal, {
   type DnsRecordFormValues,
 } from "@/components/dns-records/DnsRecordFormModal";
 import DnsRecordsTable from "@/components/dns-records/DnsRecordsTable";
+import ExportRecordsMenu from "@/components/dns-records/ExportRecordsMenu";
 import PaginationBar from "@/components/hosted-zones/PaginationBar";
+import {
+  useCreateShortcut,
+  useEscapeShortcut,
+} from "@/components/shortcuts/ShortcutsProvider";
 import Toast, { type ToastMessage } from "@/components/ui/Toast";
 import {
   ApiError,
@@ -171,12 +176,12 @@ export default function DnsRecordsPageClient() {
     : zoneError;
   const showZoneError = invalidZoneId || Boolean(zoneError) || !zone;
 
-  function openCreateModal() {
+  const openCreateModal = useCallback(() => {
     setFormMode("create");
     setEditingRecord(null);
     setFormError(null);
     setFormOpen(true);
-  }
+  }, []);
 
   function openEditModal(record: DnsRecord) {
     setFormMode("edit");
@@ -190,6 +195,23 @@ export default function DnsRecordsPageClient() {
     setDeleteError(null);
     setDeleteOpen(true);
   }
+
+  useCreateShortcut(
+    !invalidZoneId && zone && !formOpen && !deleteOpen
+      ? openCreateModal
+      : null
+  );
+  useEscapeShortcut(formOpen, () => {
+    if (!formSubmitting) {
+      setFormOpen(false);
+    }
+  });
+  useEscapeShortcut(deleteOpen, () => {
+    if (!deleteSubmitting) {
+      setDeleteOpen(false);
+      setDeletingRecord(null);
+    }
+  });
 
   async function handleFormSubmit(values: DnsRecordFormValues) {
     if (!zoneId || formSubmitting) {
@@ -272,7 +294,7 @@ export default function DnsRecordsPageClient() {
           <span className="mx-2">›</span>
           <span className="text-aws-text">Records</span>
         </nav>
-        <div className="border border-red-300 bg-red-50 px-4 py-6 text-sm text-red-800">
+        <div className="border border-aws-danger-border bg-aws-danger-bg px-4 py-6 text-sm text-aws-danger-text">
           <p className="font-semibold">Unable to open DNS records</p>
           <p className="mt-2">
             {resolvedZoneError ??
@@ -319,10 +341,16 @@ export default function DnsRecordsPageClient() {
           <div className="flex flex-wrap gap-2">
             <Link
               href="/hosted-zones"
-              className="inline-flex items-center justify-center border border-aws-sidebar-border bg-white px-3 py-2 text-sm font-medium text-aws-text hover:border-aws-orange"
+              className="inline-flex items-center justify-center border border-aws-sidebar-border bg-aws-content px-3 py-2 text-sm font-medium text-aws-text hover:border-aws-orange"
             >
               Back to Hosted Zones
             </Link>
+            <ExportRecordsMenu
+              zone={zone}
+              disabled={formSubmitting || deleteSubmitting}
+              onSuccess={(text) => setToast({ type: "success", text })}
+              onError={(text) => setToast({ type: "error", text })}
+            />
             <button
               type="button"
               onClick={openCreateModal}

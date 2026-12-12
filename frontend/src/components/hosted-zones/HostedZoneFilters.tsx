@@ -33,7 +33,8 @@ export default function HostedZoneFilters({
             onChange({ ...values, search: event.target.value })
           }
           placeholder="Search by name"
-          className="border border-aws-sidebar-border bg-white px-3 py-2 text-sm text-aws-text outline-none focus:border-aws-orange disabled:opacity-60 lg:w-52"
+          data-shortcut-search
+          className="border border-aws-sidebar-border bg-aws-content px-3 py-2 text-sm text-aws-text outline-none focus:border-aws-orange disabled:opacity-60 lg:w-52"
           aria-label="Search hosted zones"
         />
         <select
@@ -45,7 +46,7 @@ export default function HostedZoneFilters({
               zoneType: event.target.value as HostedZoneFilterValues["zoneType"],
             })
           }
-          className="border border-aws-sidebar-border bg-white px-3 py-2 text-sm text-aws-text disabled:opacity-60"
+          className="border border-aws-sidebar-border bg-aws-content px-3 py-2 text-sm text-aws-text disabled:opacity-60"
           aria-label="Filter by zone type"
         >
           <option value="">All types</option>
@@ -61,7 +62,7 @@ export default function HostedZoneFilters({
               isActive: event.target.value as HostedZoneFilterValues["isActive"],
             })
           }
-          className="border border-aws-sidebar-border bg-white px-3 py-2 text-sm text-aws-text disabled:opacity-60"
+          className="border border-aws-sidebar-border bg-aws-content px-3 py-2 text-sm text-aws-text disabled:opacity-60"
           aria-label="Filter by active status"
         >
           <option value="">All statuses</option>
@@ -78,7 +79,7 @@ export default function HostedZoneFilters({
             ];
             onChange({ ...values, sortBy, sortOrder });
           }}
-          className="border border-aws-sidebar-border bg-white px-3 py-2 text-sm text-aws-text disabled:opacity-60"
+          className="border border-aws-sidebar-border bg-aws-content px-3 py-2 text-sm text-aws-text disabled:opacity-60"
           aria-label="Sort hosted zones"
         >
           <option value="name:asc">Name (A-Z)</option>

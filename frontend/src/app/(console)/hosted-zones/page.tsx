@@ -10,6 +10,10 @@ import HostedZoneFormModal, {
 } from "@/components/hosted-zones/HostedZoneFormModal";
 import HostedZonesTable from "@/components/hosted-zones/HostedZonesTable";
 import PaginationBar from "@/components/hosted-zones/PaginationBar";
+import {
+  useCreateShortcut,
+  useEscapeShortcut,
+} from "@/components/shortcuts/ShortcutsProvider";
 import Toast, { type ToastMessage } from "@/components/ui/Toast";
 import {
   ApiError,
@@ -117,12 +121,12 @@ export default function HostedZonesPage() {
     return () => window.clearTimeout(handle);
   }, [filters, loadZones]);
 
-  function openCreateModal() {
+  const openCreateModal = useCallback(() => {
     setFormMode("create");
     setEditingZone(null);
     setFormError(null);
     setFormOpen(true);
-  }
+  }, []);
 
   function openEditModal(zone: HostedZone) {
     setFormMode("edit");
@@ -136,6 +140,19 @@ export default function HostedZonesPage() {
     setDeleteError(null);
     setDeleteOpen(true);
   }
+
+  useCreateShortcut(!formOpen && !deleteOpen ? openCreateModal : null);
+  useEscapeShortcut(formOpen, () => {
+    if (!formSubmitting) {
+      setFormOpen(false);
+    }
+  });
+  useEscapeShortcut(deleteOpen, () => {
+    if (!deleteSubmitting) {
+      setDeleteOpen(false);
+      setDeletingZone(null);
+    }
+  });
 
   async function handleFormSubmit(values: HostedZoneFormValues) {
     if (formSubmitting) {
