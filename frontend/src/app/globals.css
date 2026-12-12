@@ -1,26 +1,43 @@
 @import "tailwindcss";
 
 :root {
-  --background: #ffffff;
-  --foreground: #171717;
+  --aws-squid-ink: #232f3e;
+  --aws-squid-ink-dark: #161d26;
+  --aws-orange: #ff9900;
+  --aws-orange-dark: #ec7211;
+  --aws-sidebar: #f2f3f3;
+  --aws-sidebar-border: #d5dbdb;
+  --aws-content: #ffffff;
+  --aws-page: #fafafa;
+  --aws-text: #16191f;
+  --aws-text-secondary: #545b64;
+  --aws-link: #0073bb;
+  --aws-header-text: #d5dbdb;
+  --background: var(--aws-page);
+  --foreground: var(--aws-text);
 }
 
 @theme inline {
   --color-background: var(--background);
   --color-foreground: var(--foreground);
+  --color-aws-squid-ink: var(--aws-squid-ink);
+  --color-aws-squid-ink-dark: var(--aws-squid-ink-dark);
+  --color-aws-orange: var(--aws-orange);
+  --color-aws-orange-dark: var(--aws-orange-dark);
+  --color-aws-sidebar: var(--aws-sidebar);
+  --color-aws-sidebar-border: var(--aws-sidebar-border);
+  --color-aws-content: var(--aws-content);
+  --color-aws-page: var(--aws-page);
+  --color-aws-text: var(--aws-text);
+  --color-aws-text-secondary: var(--aws-text-secondary);
+  --color-aws-link: var(--aws-link);
+  --color-aws-header-text: var(--aws-header-text);
   --font-sans: var(--font-geist-sans);
   --font-mono: var(--font-geist-mono);
-}
-
-@media (prefers-color-scheme: dark) {
-  :root {
-    --background: #0a0a0a;
-    --foreground: #ededed;
-  }
 }
 
 body {
   background: var(--background);
   color: var(--foreground);
-  font-family: Arial, Helvetica, sans-serif;
+  font-family: var(--font-geist-sans), Arial, Helvetica, sans-serif;
 }
