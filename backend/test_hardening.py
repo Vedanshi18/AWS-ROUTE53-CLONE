@@ -263,6 +263,43 @@ class BackendHardeningTestCase(unittest.TestCase):
         self.assertNotIn("other-owner.com", names)
         self.assertEqual(response.json()["total"], 3)
 
+    def test_owner_scoping_returns_404_for_other_users_zone_by_id(self):
+        """IDOR: foreign zone IDs must not leak via get/update/delete."""
+        db = self.TestingSessionLocal()
+        try:
+            foreign = (
+                db.query(models.HostedZone)
+                .filter(models.HostedZone.name == "other-owner.com")
+                .one()
+            )
+            foreign_id = foreign.id
+        finally:
+            db.close()
+
+        get_response = self.client.get(f"/hosted-zones/{foreign_id}")
+        self.assertEqual(get_response.status_code, 404, get_response.text)
+
+        patch_response = self.client.patch(
+            f"/hosted-zones/{foreign_id}",
+            json={"description": "should-not-apply"},
+        )
+        self.assertEqual(patch_response.status_code, 404, patch_response.text)
+
+        delete_response = self.client.delete(f"/hosted-zones/{foreign_id}")
+        self.assertEqual(delete_response.status_code, 404, delete_response.text)
+
+        db = self.TestingSessionLocal()
+        try:
+            still_there = (
+                db.query(models.HostedZone)
+                .filter(models.HostedZone.name == "other-owner.com")
+                .one_or_none()
+            )
+            self.assertIsNotNone(still_there)
+            self.assertEqual(still_there.description, "Not mine")
+        finally:
+            db.close()
+
     def test_pagination_limit_bounds(self):
         too_high = self.client.get("/hosted-zones", params={"limit": 101})
         self.assertEqual(too_high.status_code, 422)

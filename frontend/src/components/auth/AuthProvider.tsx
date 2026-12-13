@@ -33,10 +33,13 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
 
   useEffect(() => {
     let cancelled = false;
+    const controller = new AbortController();
+    // Prevent infinite "Checking session…" when the API hangs or is unreachable.
+    const timeoutId = window.setTimeout(() => controller.abort(), 10_000);
 
     async function bootstrapSession() {
       try {
-        const profile = await getMeRequest();
+        const profile = await getMeRequest({ signal: controller.signal });
         if (!cancelled) {
           setUser(profile);
           setStatus("authenticated");
@@ -45,11 +48,18 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
         if (!cancelled) {
           setUser(null);
           setStatus("unauthenticated");
-          if (!(error instanceof ApiError && (error.status === 401 || error.status === 0))) {
+          if (
+            !(
+              error instanceof ApiError &&
+              (error.status === 401 || error.status === 0)
+            )
+          ) {
             // Keep unauthenticated; non-401 errors still mean no usable session UI-side.
             console.error(error);
           }
         }
+      } finally {
+        window.clearTimeout(timeoutId);
       }
     }
 
@@ -57,6 +67,8 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
 
     return () => {
       cancelled = true;
+      controller.abort();
+      window.clearTimeout(timeoutId);
     };
   }, []);
 

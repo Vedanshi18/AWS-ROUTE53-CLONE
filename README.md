@@ -1,8 +1,8 @@
-# AWS Route53 Clone
+# CloudSphere — AWS Route 53 Clone
 
-A learning-oriented clone of core Amazon Route 53 console flows: cookie-based authentication, hosted zone management, and DNS record CRUD.
+Learning-oriented clone of core Amazon Route 53 console flows: cookie-based authentication, hosted zone management, and DNS record CRUD with an AWS console–inspired UI.
 
-## Architecture
+## Tech stack
 
 | Layer | Technology |
 | --- | --- |
@@ -11,35 +11,62 @@ A learning-oriented clone of core Amazon Route 53 console flows: cookie-based au
 | Database | SQLite by default (`sqlite:///./route53.db` → `backend/route53.db` when started from `backend/`) |
 | Auth | HTTP-only cookie `session_token` (7-day expiry; `SameSite` defaults to `Lax`) |
 
-High-level flow:
+## Architecture
 
-1. Browser talks to the Next.js app (default `http://localhost:3000`).
+1. Browser loads the Next.js app (default `http://localhost:3000`).
 2. Frontend calls the FastAPI API (default `http://localhost:8000`) with `credentials: "include"`.
 3. Protected zone/record routes require a valid session cookie.
 4. SQLAlchemy persists users, sessions, hosted zones, and DNS records (SQLite by default).
 
-CORS on the API defaults to `http://localhost:3000` with credentials (override with `CORS_ORIGINS`).
+CORS on the API defaults to `http://localhost:3000` with credentials (override with `CORS_ORIGINS`). For local UI testing, open the app as `http://localhost:3000` (not `127.0.0.1`) so the cookie origin matches CORS.
 
-## Features implemented
+```text
+Browser  →  Next.js (UI / console shell)
+                ↓  credentialed fetch
+            FastAPI (auth, zones, records)
+                ↓
+            SQLite (or Postgres via DATABASE_URL)
+```
 
-- Login / logout / session restore (`/auth/*`)
-- Hosted zones UI: list, search, filter, sort, paginate, create, edit, delete
-- DNS records UI nested under `/hosted-zones/[zoneId]/records`: list, search, filter by type, sort, paginate, create, edit, delete
+## Features
+
+### Mandatory
+
+- Mock login / logout / session restore (`/auth/*`, HttpOnly cookie)
+- Hosted zones: list, search, filter, sort, paginate, create, edit, delete
+- Hosted zone details page with info panel, name servers, and Records / DNSSEC / Tags tabs
+- DNS records for a zone: list, search, filter by type, sort, paginate, create, edit, delete
 - Supported record types: `A`, `AAAA`, `CNAME`, `TXT`, `MX`, `NS`, `PTR`, `SRV`, `CAA`
-- Owner-scoped access (zones/records return 404 for other users or missing IDs)
-- **DNS records export** (JSON and BIND zone file) for the currently selected hosted zone
-- **Dark / light theme** toggle in the console header (preference stored in `localStorage` as `route53-theme`)
-- **Keyboard shortcuts**: `/` focus search, `N` create form, `Escape` close modal/help, `?` shortcuts help
+- Client + server DNS value/name validation
+- Owner-scoped access (other users’ resources return `404`)
+- AWS-inspired console shell (top nav, grouped sidebar, breadcrumbs, flashbar)
+- Tables, forms, Create/Edit record side pane, filters, pagination, notifications
+- Responsive layout (collapsible mobile sidebar)
 
-Placeholder console nav links (Health checks, Traffic policies, Resolver, Profiles) are present in the shell but are not implemented as product features.
+### Bonus (optional)
+
+| Bonus | Status | Notes |
+| --- | --- | --- |
+| BIND zone file import | Implemented | Paste/upload zone file; atomic backend import (`POST /hosted-zones/{id}/records/import`); AWS-like conflict fail-closed |
+| JSON export | Implemented | Downloads all records for the zone |
+| BIND export | Implemented | Downloads a readable `.zone` file |
+| Dark mode | Implemented | Account menu theme toggle; `localStorage` key `route53-theme` |
+| Keyboard shortcuts | Implemented | `/` search, `N` create, `Esc` close, `?` help |
+| Bulk operations | Implemented | Multi-select delete for zones and records (sequential API calls; partial failures reported) |
+
+### Placeholders (assignment-allowed)
+
+Dashboard intro, Health checks, Traffic policies, Resolver, Profiles, and zone **DNSSEC** / **Tags** tabs are Coming Soon placeholders — not real AWS services.
 
 ## Prerequisites
 
-- Node.js 20+ (for the frontend)
-- Python 3.11+ recommended (for the backend)
+- Node.js 20+ (frontend)
+- Python 3.11+ recommended (backend)
 - Git
 
-## Backend setup
+## Setup
+
+### Backend
 
 ```bash
 cd backend
@@ -57,37 +84,11 @@ uvicorn main:app --reload --host 127.0.0.1 --port 8000
 
 Backend dependencies (`requirements.txt`): `fastapi`, `uvicorn[standard]`, `sqlalchemy`, `httpx`, `psycopg[binary]`.
 
-`psycopg[binary]` is included so the engine can talk to PostgreSQL when `DATABASE_URL` is a Postgres URL. Local development still defaults to SQLite and does not require a Postgres server.
+`psycopg[binary]` allows Postgres when `DATABASE_URL` is a Postgres URL. Local development defaults to SQLite.
 
-On startup the API:
+On startup the API creates tables if missing, seeds the demo user, and enables SQLite foreign keys (`PRAGMA foreign_keys=ON`).
 
-- Creates tables if missing
-- Ensures a demo user exists (see [Demo credentials](#demo-credentials))
-- Enables SQLite foreign keys (`PRAGMA foreign_keys=ON`) when using SQLite
-
-### Backend environment variables
-
-Defined in `backend/settings.py`. There is **no** required backend `.env` file for local development.
-
-| Variable | Required | Default | Purpose |
-| --- | --- | --- | --- |
-| `DATABASE_URL` | No | `sqlite:///./route53.db` | SQLAlchemy database URL. Empty/unset uses the SQLite default. `postgres://` and `postgresql://` are normalized to `postgresql+psycopg://`. |
-| `CORS_ORIGINS` | No | `http://localhost:3000` | Comma-separated allowed origins for credentialed CORS. `*` is rejected. |
-| `COOKIE_SECURE` | No | `false` | When `true`/`1`/`yes`/`on`, sets the session cookie `Secure` flag (needed for HTTPS). |
-| `COOKIE_SAMESITE` | No | `lax` | Session cookie `SameSite` value: `lax`, `strict`, or `none`. |
-
-With the default SQLite URL, the database file is `backend/route53.db` when the API is started from the `backend/` directory. The `*.db` file is gitignored.
-
-Useful URLs:
-
-| URL | Purpose |
-| --- | --- |
-| `http://127.0.0.1:8000/` | API root message |
-| `http://127.0.0.1:8000/health` | Health check |
-| `http://127.0.0.1:8000/docs` | Swagger UI (OpenAPI) |
-| `http://127.0.0.1:8000/redoc` | ReDoc |
-
-## Frontend setup
+### Frontend
 
 ```bash
 cd frontend
@@ -97,8 +98,6 @@ npm run dev
 
 Open `http://localhost:3000`.
 
-Other scripts from `frontend/package.json`:
-
 | Command | Purpose |
 | --- | --- |
 | `npm run dev` | Development server |
@@ -106,58 +105,55 @@ Other scripts from `frontend/package.json`:
 | `npm run start` | Run production build |
 | `npm run lint` | ESLint |
 
-### Frontend environment variables
-
-| Variable | Required | Default | Purpose |
-| --- | --- | --- | --- |
-| `NEXT_PUBLIC_API_BASE_URL` | No | `http://localhost:8000` | FastAPI base URL used by `frontend/src/lib/config.ts` |
-
-Example (optional) `frontend/.env.local`:
-
-```env
-NEXT_PUBLIC_API_BASE_URL=http://localhost:8000
-```
-
-`.env` / `.env.*` files are gitignored (except `.env.example` if you add one later).
-
 ## Demo credentials
 
-Created automatically when the backend starts (`backend/main.py`):
+Created automatically when the backend starts:
 
 | Field | Value |
 | --- | --- |
 | Email | `demo@route53.local` |
 | Password | `demo123` |
 
-The login page pre-fills the demo email. Use the password above to sign in.
+## Environment variables
 
-## Optional console features
+### Backend (`backend/settings.py`)
 
-### DNS records export
+| Variable | Required | Default | Purpose |
+| --- | --- | --- | --- |
+| `DATABASE_URL` | No | `sqlite:///./route53.db` | SQLAlchemy URL. `postgres://` / `postgresql://` normalized to `postgresql+psycopg://`. |
+| `CORS_ORIGINS` | No | `http://localhost:3000` | Comma-separated origins for credentialed CORS. `*` rejected. |
+| `COOKIE_SECURE` | No | `false` | Session cookie `Secure` flag (needed for HTTPS). |
+| `COOKIE_SAMESITE` | No | `lax` | `lax`, `strict`, or `none`. |
 
-On `/hosted-zones/[zoneId]/records`, the **Export** menu downloads all records for that hosted zone (not only the current table page):
+### Frontend
 
-- **Export as JSON** → `{zone-name}-dns-records.json` with `name`, `type`, `ttl`, and `value`
-- **Export as BIND zone file** → `{zone-name}.zone` (readable BIND-style content)
+| Variable | Required | Default | Purpose |
+| --- | --- | --- | --- |
+| `NEXT_PUBLIC_API_BASE_URL` | No | `http://localhost:8000` | FastAPI base URL |
 
-Empty zones still download a valid empty export file.
+Example `frontend/.env.local`:
 
-### Dark / light mode
+```env
+NEXT_PUBLIC_API_BASE_URL=http://localhost:8000
+```
 
-The console header includes a **Dark** / **Light** toggle. The choice is stored in `localStorage` under `route53-theme` and restored on load (with a small boot script to reduce theme flash).
+## Hosted deployment (Railway)
 
-### Keyboard shortcuts
+Live demo (when deployed):
 
-Available in the authenticated console (ignored while typing in inputs/textareas/selects, except Escape):
-
-| Shortcut | Action |
+| Service | URL |
 | --- | --- |
-| `/` | Focus the page search field (when present) |
-| `N` | Open the create form on Hosted Zones or DNS Records |
-| `Escape` | Close the open modal/dialog or the shortcuts help |
-| `?` | Show the keyboard shortcuts help dialog |
+| Frontend | https://cloudsphere.up.railway.app |
+| Backend | https://cloudsphere-backend.up.railway.app |
 
-A **?** button in the header also opens the help dialog.
+Typical Railway configuration:
+
+- Two services: frontend (Next.js) and backend (FastAPI / uvicorn).
+- Backend: set `CORS_ORIGINS` to the frontend origin, `COOKIE_SECURE=true`, and `COOKIE_SAMESITE=none` for cross-origin HTTPS cookies.
+- Persist SQLite with a volume (e.g. mount `/data` and set `DATABASE_URL=sqlite:////data/route53.db`) so data survives restarts.
+- Frontend: set `NEXT_PUBLIC_API_BASE_URL` to the backend public URL.
+
+Do not commit secrets or production `.env` files.
 
 ## Database schema
 
@@ -166,14 +162,9 @@ A **?** button in the header also opens the help dialog.
 | Column | Type | Notes |
 | --- | --- | --- |
 | `id` | Integer | Primary key |
-| `email` | String(255) | Unique, indexed, required |
-| `password_hash` | String(255) | SHA-256 hex digest of password |
+| `email` | String(255) | Unique, indexed |
+| `password_hash` | String(255) | SHA-256 hex digest |
 | `created_at` | DateTime | Server default `now()` |
-
-Relationships:
-
-- `users` → `hosted_zones` (`cascade` delete-orphan)
-- `users` → `auth_sessions` (`cascade` delete-orphan)
 
 ### `auth_sessions`
 
@@ -181,7 +172,7 @@ Relationships:
 | --- | --- | --- |
 | `id` | Integer | Primary key |
 | `token` | String(255) | Unique session token (cookie value) |
-| `user_id` | Integer | **FK → `users.id`**, required |
+| `user_id` | Integer | FK → `users.id` |
 | `expires_at` | DateTime | Required |
 | `created_at` | DateTime | Server default `now()` |
 
@@ -191,15 +182,11 @@ Relationships:
 | --- | --- | --- |
 | `id` | Integer | Primary key |
 | `name` | String(255) | Required, indexed |
-| `description` | Text | Optional |
+| `description` | Text | Optional comment |
 | `zone_type` | String(20) | Default `"public"` |
 | `is_active` | Boolean | Default `true` |
 | `created_at` | DateTime | Server default `now()` |
-| `owner_id` | Integer | **FK → `users.id`**, required |
-
-Relationships:
-
-- `hosted_zones` → `dns_records` (`cascade` delete-orphan)
+| `owner_id` | Integer | FK → `users.id` |
 
 ### `dns_records`
 
@@ -207,139 +194,126 @@ Relationships:
 | --- | --- | --- |
 | `id` | Integer | Primary key |
 | `name` | String(255) | Required, indexed |
-| `record_type` | String(10) | Required (API constrains to supported literals) |
-| `value` | Text | Required (single string for all types) |
+| `record_type` | String(10) | One of the nine supported types |
+| `value` | Text | Single string (type-specific format) |
 | `ttl` | Integer | Default `300` |
 | `created_at` | DateTime | Server default `now()` |
-| `zone_id` | Integer | **FK → `hosted_zones.id`**, required |
+| `zone_id` | Integer | FK → `hosted_zones.id` |
 
-## Authentication
+Relationships: deleting a user cascades sessions/zones; deleting a zone cascades records.
 
-| Detail | Value |
-| --- | --- |
-| Cookie name | `session_token` |
-| Flags | `HttpOnly`, `Path=/`; `Secure` from `COOKIE_SECURE` (default off); `SameSite` from `COOKIE_SAMESITE` (default `lax`) |
-| Lifetime | 7 days (`max_age` + `expires_at`) |
-| Public endpoints | `GET /`, `GET /health`, `POST /auth/login` |
-| Protected endpoints | All `/auth/me`, `/hosted-zones…` routes (including nested records) |
+## API overview
 
-Unauthenticated protected calls return `401` with detail `Not authenticated` or `Session expired`.
+Interactive docs: `http://127.0.0.1:8000/docs`
 
-## API reference
-
-Interactive docs: [http://127.0.0.1:8000/docs](http://127.0.0.1:8000/docs)
-
-Pagination defaults used by list endpoints: `skip=0`, `limit=10` (max `100`).  
-Sort fields: `sort_by=name|created_at`, `sort_order=asc|desc`.
+Pagination defaults: `skip=0`, `limit=10` (max `100`). Sort: `sort_by=name|created_at`, `sort_order=asc|desc`.
 
 ### Public
 
-| Method | Path | Auth | Body / query | Notes |
-| --- | --- | --- | --- | --- |
-| `GET` | `/` | No | — | `{ "message": "Route53 Clone API is running" }` |
-| `GET` | `/health` | No | — | `{ "status": "healthy" }` |
+| Method | Path | Notes |
+| --- | --- | --- |
+| `GET` | `/` | API running message |
+| `GET` | `/health` | Health check |
 
 ### Auth
 
-| Method | Path | Auth | Request body | Notes |
-| --- | --- | --- | --- | --- |
-| `POST` | `/auth/login` | No | `{ "email": string, "password": string }` | Sets `session_token` cookie; returns `{ id, email }` |
-| `POST` | `/auth/logout` | Cookie optional | — | Clears session row + cookie; `{ "message": "Logged out successfully" }` |
-| `GET` | `/auth/me` | Yes | — | Current user `{ id, email }` |
+| Method | Path | Notes |
+| --- | --- | --- |
+| `POST` | `/auth/login` | Sets `session_token`; returns `{ id, email }` |
+| `POST` | `/auth/logout` | Clears session + cookie |
+| `GET` | `/auth/me` | Current user (auth required) |
 
 ### Hosted zones
 
-| Method | Path | Auth | Query / body | Notes |
-| --- | --- | --- | --- | --- |
-| `POST` | `/hosted-zones` | Yes | Body: `{ "name": string, "description"?: string \| null, "zone_type"?: "public" \| "private" }` | `201`; default `zone_type` is `public` |
-| `GET` | `/hosted-zones` | Yes | Query: `search`, `zone_type`, `is_active`, `skip`, `limit`, `sort_by`, `sort_order` | Owner-scoped list `{ items, total, skip, limit }` |
-| `GET` | `/hosted-zones/{zone_id}` | Yes | — | Owner-scoped; `404` if missing |
-| `PATCH` | `/hosted-zones/{zone_id}` | Yes | Body (all optional): `name`, `description`, `zone_type`, `is_active` | Partial update |
-| `DELETE` | `/hosted-zones/{zone_id}` | Yes | — | Deletes zone and cascaded records |
+| Method | Path | Notes |
+| --- | --- | --- |
+| `POST` | `/hosted-zones` | Create |
+| `GET` | `/hosted-zones` | List (search / filters / pagination) |
+| `GET` | `/hosted-zones/{id}` | Get one |
+| `PATCH` | `/hosted-zones/{id}` | Update |
+| `DELETE` | `/hosted-zones/{id}` | Delete (+ cascaded records) |
 
 ### DNS records
 
-| Method | Path | Auth | Query / body | Notes |
-| --- | --- | --- | --- | --- |
-| `POST` | `/hosted-zones/{zone_id}/records` | Yes | Body: `{ "name": string, "record_type": RecordType, "value": string, "ttl"?: number }` | `201`; default `ttl` is `300` (`>= 0`) |
-| `GET` | `/hosted-zones/{zone_id}/records` | Yes | Query: `search`, `record_type`, `skip`, `limit`, `sort_by`, `sort_order` | Zone must be owned by caller |
-| `GET` | `/hosted-zones/{zone_id}/records/{record_id}` | Yes | — | `404` if zone/record missing or not owned |
-| `PATCH` | `/hosted-zones/{zone_id}/records/{record_id}` | Yes | Body (all optional): `name`, `record_type`, `value`, `ttl` | Partial update |
-| `DELETE` | `/hosted-zones/{zone_id}/records/{record_id}` | Yes | — | `{ "message": "DNS record deleted successfully" }` |
+| Method | Path | Notes |
+| --- | --- | --- |
+| `POST` | `/hosted-zones/{id}/records` | Create (validated) |
+| `GET` | `/hosted-zones/{id}/records` | List (`search` matches name, type, value, TTL) |
+| `GET` | `/hosted-zones/{id}/records/{recordId}` | Get one |
+| `PATCH` | `/hosted-zones/{id}/records/{recordId}` | Update (validated) |
+| `DELETE` | `/hosted-zones/{id}/records/{recordId}` | Delete |
+| `POST` | `/hosted-zones/{id}/records/import` | Atomic BIND import (`{ "zone_file": "..." }`) |
 
-`RecordType` literals: `A`, `AAAA`, `CNAME`, `TXT`, `MX`, `NS`, `PTR`, `SRV`, `CAA`.
-
-The API stores each record’s data in a **single `value` string**. It does not enforce IPv4/IPv6/MX/SRV format validation beyond non-empty trimmed strings and TTL ≥ 0.
-
-## Running tests
-
-From `backend/` with the virtualenv activated:
-
-```bash
-python -m unittest test_auth.py test_dns_records.py test_hardening.py test_settings.py test_postgres_readiness.py -v
-```
-
-Windows (venv python explicitly):
-
-```powershell
-.\.venv\Scripts\python.exe -m unittest test_auth.py test_dns_records.py test_hardening.py test_settings.py test_postgres_readiness.py -v
-```
-
-These suites cover authentication/session behavior, hosted-zone CRUD regressions, DNS record CRUD/filters/ownership, hardening cases (pagination bounds, sorting, blank names), env-driven settings (`DATABASE_URL`, CORS, cookies), and Postgres driver readiness.
-
-## Frontend routes (console)
+## Frontend routes
 
 | Path | Purpose |
 | --- | --- |
 | `/login` | Sign in |
-| `/` | Dashboard (console home) |
-| `/hosted-zones` | Hosted zones management UI |
-| `/hosted-zones/[zoneId]/records` | DNS records for one zone (includes Export) |
+| `/` | Dashboard |
+| `/hosted-zones` | Hosted zones table |
+| `/hosted-zones/[zoneId]` | Zone details (Records / DNSSEC / Tags tabs) |
+| `/hosted-zones/[zoneId]/records` | Redirects to zone details Records tab |
+| `/health-checks`, `/traffic-policies`, `/resolver`, `/profiles` | Coming Soon |
 
-## Hosted demo
+## Keyboard shortcuts
 
-No hosted demo URL is configured in this repository. Local development uses `localhost:3000` (frontend) and `localhost:8000` (API).
+(Ignored while typing in inputs/textareas/selects, except Escape.)
+
+| Shortcut | Action |
+| --- | --- |
+| `/` | Focus page search |
+| `N` | Open create form (zones / records) |
+| `Escape` | Close modal / help |
+| `?` | Shortcuts help |
+
+## Mock functionality and limitations
+
+- **Authentication** is a simple demo login (SHA-256 password hash), not real IAM.
+- **Name servers** on the zone details page show real **NS record values** when present. If none exist, the UI shows clearly labeled **mock placeholders** (not AWS-assigned servers and not used for real DNS).
+- **Routing policy** is always **Simple**. Alias, weighted, failover, geolocation, and latency policies are not implemented.
+- **DNSSEC** and **Tags** tabs are Coming Soon placeholders.
+- **Bulk delete** uses sequential existing API calls. Partial failures are reported; already-written records are not rolled back automatically.
+- **BIND import** uses a single atomic backend transaction (`POST /hosted-zones/{id}/records/import`, body `{ "zone_file": "..." }`). `$ORIGIN` must match the selected zone; `@` / relative CNAME/NS/PTR/MX/SRV targets expand under `$ORIGIN`; validation conflicts fail-closed (zero rows). Soft skips remain only for SOA/unsupported directives. **Restart the API** after pulling changes — a stale process on `:8000` can soft-skip `CNAME @` and ignore ownership rules.
+- **Bulk selection:** the table checkbox selects the **current page only**. Use “Select all N matching records” for cross-page selection. Delete uses the full cached selection, not only the visible page.
+- This clone does **not** serve real authoritative DNS on the internet.
+
+## Running tests
+
+Backend (from `backend/` with venv activated):
+
+```bash
+# Preferred (covers unittest modules + subtests)
+pytest -q
+
+# Also supported
+python -m unittest discover -s . -p "test_*.py" -v
+```
+
+Frontend:
+
+```bash
+cd frontend
+npm run lint
+npx tsc --noEmit
+npm run test
+npm run build
+```
 
 ## Project layout
 
 ```text
 Route53-Clone/
-├── README.md                 # This file
-├── .gitignore
-├── backend/
-│   ├── main.py               # FastAPI app + routes
-│   ├── models.py             # SQLAlchemy models
-│   ├── schemas.py            # Pydantic request/response models
-│   ├── database.py           # Engine/session (SQLite default; Postgres-ready)
-│   ├── settings.py           # DATABASE_URL, CORS_ORIGINS, cookie settings
-│   ├── requirements.txt
-│   ├── test_auth.py
-│   ├── test_dns_records.py
-│   ├── test_hardening.py
-│   ├── test_settings.py
-│   └── test_postgres_readiness.py
-└── frontend/
-    ├── package.json
+├── README.md
+├── backend/          # FastAPI + SQLAlchemy + tests
+└── frontend/         # Next.js console UI
     └── src/
-        ├── app/                 # Next.js App Router pages (+ theme boot in layout)
-        ├── components/
-        │   ├── auth/            # AuthProvider, AuthGuard
-        │   ├── console/         # Shell, nav, header (theme + shortcuts entry)
-        │   ├── dns-records/     # Records UI + ExportRecordsMenu
-        │   ├── hosted-zones/    # Zones UI
-        │   ├── shortcuts/       # Keyboard shortcuts provider + help dialog
-        │   ├── theme/           # Dark/light ThemeProvider
-        │   └── ui/              # Toast notifications
-        └── lib/
-            ├── api.ts           # Frontend API client
-            ├── config.ts        # NEXT_PUBLIC_API_BASE_URL
-            └── dns-export.ts    # JSON + BIND export helpers
+        ├── app/
+        ├── components/   # auth, console, hosted-zones, dns-records, theme, shortcuts
+        └── lib/          # api, validation, dns-export, bind-import
 ```
-
 
 ## Notes
 
-- `frontend/README.md` is the default create-next-app template and is **not** the project documentation. Use this root README instead.
-- `docs/VIVA_GUIDE.md` is a short viva/demo Q&A aligned with this codebase.
-- Do not commit secrets, local `.env` files, or `*.db` databases (already covered by `.gitignore`).
-- Temporary local test directories matching `.tmp*/` are gitignored and should not be committed.
+- Root `README.md` is the project documentation (`frontend/README.md` is the default create-next-app stub).
+- `docs/VIVA_GUIDE.md` has short viva/demo Q&A.
+- Do not commit secrets, local `.env` files, or `*.db` databases (gitignored).

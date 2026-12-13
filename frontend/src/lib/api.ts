@@ -66,7 +66,10 @@ export async function apiFetch<T>(
       },
       body: body !== undefined ? JSON.stringify(body) : undefined,
     });
-  } catch {
+  } catch (error) {
+    if (error instanceof DOMException && error.name === "AbortError") {
+      throw new ApiError(0, "Request timed out. Is the backend running?");
+    }
     throw new ApiError(0, "Unable to reach the API. Is the backend running?");
   }
 
@@ -96,9 +99,10 @@ export function logoutRequest() {
   });
 }
 
-export function getMeRequest() {
+export function getMeRequest(options: { signal?: AbortSignal } = {}) {
   return apiFetch<UserProfile>("/auth/me", {
     method: "GET",
+    signal: options.signal,
   });
 }
 
@@ -314,6 +318,42 @@ export function createDnsRecord(
     method: "POST",
     body: payload,
   });
+}
+
+export type BindImportIssue = {
+  line: number;
+  message: string;
+  raw?: string | null;
+};
+
+export type BindImportConflict = {
+  line: number;
+  name: string;
+  record_type: string;
+  reason: string;
+  raw?: string | null;
+};
+
+export type BindImportResponse = {
+  success: boolean;
+  imported: number;
+  message: string;
+  issues: BindImportIssue[];
+  conflicts: BindImportConflict[];
+};
+
+/**
+ * Atomic BIND import: one request, all-or-nothing on the server.
+ * Canonical path: POST /hosted-zones/{zoneId}/records/import
+ */
+export function importBindZoneFile(zoneId: number, zoneFile: string) {
+  return apiFetch<BindImportResponse>(
+    `/hosted-zones/${zoneId}/records/import`,
+    {
+      method: "POST",
+      body: { zone_file: zoneFile },
+    }
+  );
 }
 
 export function updateDnsRecord(

@@ -1,10 +1,11 @@
 "use client";
 
+import { useState } from "react";
 import type { HostedZone } from "@/lib/api";
 
 type DeleteZoneDialogProps = {
   open: boolean;
-  zone: HostedZone | null;
+  zones: HostedZone[];
   submitting: boolean;
   error: string | null;
   onCancel: () => void;
@@ -13,15 +14,21 @@ type DeleteZoneDialogProps = {
 
 export default function DeleteZoneDialog({
   open,
-  zone,
+  zones,
   submitting,
   error,
   onCancel,
   onConfirm,
 }: DeleteZoneDialogProps) {
-  if (!open || !zone) {
+  const [confirmText, setConfirmText] = useState("");
+
+  if (!open || zones.length === 0) {
     return null;
   }
+
+  const multi = zones.length > 1;
+  const expected = "delete";
+  const confirmed = confirmText.trim().toLowerCase() === expected;
 
   return (
     <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/40 px-4">
@@ -35,20 +42,60 @@ export default function DeleteZoneDialog({
         <div className="border-b border-aws-sidebar-border px-4 py-3">
           <h2
             id="delete-zone-title"
-            className="text-base font-semibold text-aws-text"
+            className="text-base font-bold text-aws-text"
           >
-            Delete hosted zone
+            {multi
+              ? `Delete ${zones.length} hosted zones`
+              : "Delete hosted zone"}
           </h2>
         </div>
         <div className="space-y-3 px-4 py-4 text-sm leading-6 text-aws-text-secondary">
           <p id="delete-zone-description">
-            Are you sure you want to delete{" "}
-            <span className="font-semibold text-aws-text">{zone.name}</span>?
+            {multi ? (
+              <>
+                Permanently delete{" "}
+                <span className="font-semibold text-aws-text">
+                  {zones.length} hosted zones
+                </span>
+                ?
+              </>
+            ) : (
+              <>
+                Permanently delete{" "}
+                <span className="font-semibold text-aws-text">
+                  {zones[0].name}
+                </span>
+                ?
+              </>
+            )}
           </p>
+          {multi ? (
+            <ul className="max-h-32 list-disc overflow-y-auto pl-5 text-aws-text">
+              {zones.map((zone) => (
+                <li key={zone.id}>{zone.name}</li>
+              ))}
+            </ul>
+          ) : null}
           <p className="border border-aws-danger-border bg-aws-danger-bg px-3 py-2 text-aws-danger-text">
-            This action will also delete all DNS records associated with this
-            hosted zone.
+            This also deletes all DNS records in{" "}
+            {multi ? "these hosted zones" : "this hosted zone"}.
           </p>
+          <div>
+            <label
+              htmlFor="confirm-delete-zones"
+              className="mb-1 block text-sm font-bold text-aws-text"
+            >
+              To confirm, type <span className="font-mono">delete</span>
+            </label>
+            <input
+              id="confirm-delete-zones"
+              value={confirmText}
+              disabled={submitting}
+              onChange={(event) => setConfirmText(event.target.value)}
+              className="aws-input"
+              autoComplete="off"
+            />
+          </div>
           {error ? (
             <p className="border border-aws-danger-border bg-aws-danger-bg px-3 py-2 text-aws-danger-text">
               {error}
@@ -58,19 +105,22 @@ export default function DeleteZoneDialog({
         <div className="flex justify-end gap-2 border-t border-aws-sidebar-border px-4 py-3">
           <button
             type="button"
-            onClick={onCancel}
+            onClick={() => {
+              setConfirmText("");
+              onCancel();
+            }}
             disabled={submitting}
-            className="border border-aws-sidebar-border bg-aws-content px-3 py-2 text-sm font-medium text-aws-text disabled:opacity-50"
+            className="aws-btn-normal"
           >
             Cancel
           </button>
           <button
             type="button"
             onClick={() => void onConfirm()}
-            disabled={submitting}
-            className="border border-red-700 bg-red-700 px-3 py-2 text-sm font-semibold text-white hover:bg-red-800 disabled:cursor-not-allowed disabled:opacity-60"
+            disabled={submitting || !confirmed}
+            className="inline-flex min-h-8 items-center justify-center border-2 border-transparent bg-red-700 px-5 text-sm font-bold text-white hover:bg-red-800 disabled:cursor-not-allowed disabled:opacity-60"
           >
-            {submitting ? "Deleting…" : "Delete hosted zone"}
+            {submitting ? "Deleting…" : multi ? "Delete zones" : "Delete"}
           </button>
         </div>
       </div>

@@ -1,47 +1,92 @@
 @import "tailwindcss";
 
 :root {
+  /* AWS console / Cloudscape-inspired tokens */
   --aws-squid-ink: #232f3e;
   --aws-squid-ink-dark: #161d26;
   --aws-orange: #ff9900;
   --aws-orange-dark: #ec7211;
+  --aws-orange-hover: #eb5f07;
   --aws-sidebar: #f2f3f3;
   --aws-sidebar-border: #d5dbdb;
   --aws-content: #ffffff;
-  --aws-page: #fafafa;
+  --aws-page: #ffffff;
   --aws-text: #16191f;
-  --aws-text-secondary: #545b64;
-  --aws-link: #0073bb;
+  --aws-text-secondary: #5f6b7a;
+  --aws-text-label: #16191f;
+  --aws-link: #0972d3;
+  --aws-link-hover: #033160;
   --aws-header-text: #d5dbdb;
-  --aws-danger-bg: #fef2f2;
-  --aws-danger-border: #fca5a5;
-  --aws-danger-text: #991b1b;
-  --aws-success-bg: #f0fdf4;
-  --aws-success-border: #15803d;
-  --aws-success-text: #14532d;
+  --aws-header-hover: #ffffff;
+  --aws-header-button: rgba(255, 255, 255, 0.1);
+  --aws-header-button-hover: rgba(255, 255, 255, 0.2);
+  --aws-input-border: #7d8998;
+  --aws-focus: #0972d3;
+  --aws-danger-bg: #fff7f7;
+  --aws-danger-border: #d91515;
+  --aws-danger-text: #d91515;
+  --aws-success-bg: #f2fcf3;
+  --aws-success-border: #037f0c;
+  --aws-success-text: #037f0c;
+  --aws-info-bg: #f2f8fd;
+  --aws-info-border: #0972d3;
+  --aws-info-text: #033160;
+  --aws-warning-bg: #fffce9;
+  --aws-warning-border: #8d6605;
+  --aws-warning-text: #8d6605;
+  --aws-button-normal-bg: #ffffff;
+  --aws-button-normal-border: #7d8998;
+  --aws-button-normal-hover: #f0f1f2;
+  --aws-nav-active-bg: #ffffff;
+  --aws-nav-hover-bg: #e9ebed;
+  --aws-breadcrumb: #5f6b7a;
   --background: var(--aws-page);
   --foreground: var(--aws-text);
+  --font-console:
+    "Amazon Ember", "Helvetica Neue", Helvetica, Arial, sans-serif;
+  --font-console-mono:
+    "Amazon Ember Mono", Consolas, "Courier New", monospace;
 }
 
 .dark {
-  --aws-squid-ink: #1b2430;
-  --aws-squid-ink-dark: #0f141a;
+  --aws-squid-ink: #0f141a;
+  --aws-squid-ink-dark: #000000;
   --aws-orange: #ff9900;
   --aws-orange-dark: #ec7211;
-  --aws-sidebar: #1b2430;
-  --aws-sidebar-border: #3d4854;
-  --aws-content: #232f3e;
-  --aws-page: #161d26;
-  --aws-text: #f2f3f3;
-  --aws-text-secondary: #aab7b8;
+  --aws-orange-hover: #eb5f07;
+  --aws-sidebar: #161d26;
+  --aws-sidebar-border: #414d5c;
+  --aws-content: #0f141a;
+  --aws-page: #0f141a;
+  --aws-text: #d1d5db;
+  --aws-text-secondary: #9ba4b0;
+  --aws-text-label: #d1d5db;
   --aws-link: #44b9d6;
+  --aws-link-hover: #8cd5e5;
   --aws-header-text: #d5dbdb;
-  --aws-danger-bg: #3b1a1a;
-  --aws-danger-border: #7f1d1d;
-  --aws-danger-text: #fecaca;
+  --aws-header-hover: #ffffff;
+  --aws-header-button: rgba(255, 255, 255, 0.08);
+  --aws-header-button-hover: rgba(255, 255, 255, 0.16);
+  --aws-input-border: #8d99a8;
+  --aws-focus: #44b9d6;
+  --aws-danger-bg: #2a1616;
+  --aws-danger-border: #ea7158;
+  --aws-danger-text: #ea7158;
   --aws-success-bg: #14261a;
-  --aws-success-border: #166534;
-  --aws-success-text: #bbf7d0;
+  --aws-success-border: #29ad32;
+  --aws-success-text: #29ad32;
+  --aws-info-bg: #1a2834;
+  --aws-info-border: #44b9d6;
+  --aws-info-text: #8cd5e5;
+  --aws-warning-bg: #2a2410;
+  --aws-warning-border: #e0ca57;
+  --aws-warning-text: #e0ca57;
+  --aws-button-normal-bg: #0f141a;
+  --aws-button-normal-border: #8d99a8;
+  --aws-button-normal-hover: #232b37;
+  --aws-nav-active-bg: #232b37;
+  --aws-nav-hover-bg: #1b2430;
+  --aws-breadcrumb: #9ba4b0;
   --background: var(--aws-page);
   --foreground: var(--aws-text);
   color-scheme: dark;
@@ -54,26 +99,158 @@
   --color-aws-squid-ink-dark: var(--aws-squid-ink-dark);
   --color-aws-orange: var(--aws-orange);
   --color-aws-orange-dark: var(--aws-orange-dark);
+  --color-aws-orange-hover: var(--aws-orange-hover);
   --color-aws-sidebar: var(--aws-sidebar);
   --color-aws-sidebar-border: var(--aws-sidebar-border);
   --color-aws-content: var(--aws-content);
   --color-aws-page: var(--aws-page);
   --color-aws-text: var(--aws-text);
   --color-aws-text-secondary: var(--aws-text-secondary);
+  --color-aws-text-label: var(--aws-text-label);
   --color-aws-link: var(--aws-link);
+  --color-aws-link-hover: var(--aws-link-hover);
   --color-aws-header-text: var(--aws-header-text);
+  --color-aws-header-hover: var(--aws-header-hover);
+  --color-aws-input-border: var(--aws-input-border);
+  --color-aws-focus: var(--aws-focus);
   --color-aws-danger-bg: var(--aws-danger-bg);
   --color-aws-danger-border: var(--aws-danger-border);
   --color-aws-danger-text: var(--aws-danger-text);
   --color-aws-success-bg: var(--aws-success-bg);
   --color-aws-success-border: var(--aws-success-border);
   --color-aws-success-text: var(--aws-success-text);
-  --font-sans: var(--font-geist-sans);
-  --font-mono: var(--font-geist-mono);
+  --color-aws-info-bg: var(--aws-info-bg);
+  --color-aws-info-border: var(--aws-info-border);
+  --color-aws-info-text: var(--aws-info-text);
+  --color-aws-warning-bg: var(--aws-warning-bg);
+  --color-aws-warning-border: var(--aws-warning-border);
+  --color-aws-warning-text: var(--aws-warning-text);
+  --color-aws-button-normal-bg: var(--aws-button-normal-bg);
+  --color-aws-button-normal-border: var(--aws-button-normal-border);
+  --color-aws-button-normal-hover: var(--aws-button-normal-hover);
+  --color-aws-nav-active-bg: var(--aws-nav-active-bg);
+  --color-aws-nav-hover-bg: var(--aws-nav-hover-bg);
+  --color-aws-breadcrumb: var(--aws-breadcrumb);
+  --font-sans: var(--font-console);
+  --font-mono: var(--font-console-mono);
 }
 
 body {
   background: var(--background);
   color: var(--foreground);
-  font-family: var(--font-geist-sans), Arial, Helvetica, sans-serif;
+  font-family: var(--font-console);
+  font-size: 14px;
+  line-height: 1.429;
+  -webkit-font-smoothing: antialiased;
+}
+
+/* Console control primitives — reused by shell chrome */
+.aws-btn-primary {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 0.375rem;
+  min-height: 32px;
+  padding: 0.25rem 1.25rem;
+  border: 2px solid transparent;
+  background: var(--aws-orange);
+  color: #000000;
+  font-size: 14px;
+  font-weight: 700;
+  line-height: 1.429;
+  cursor: pointer;
+}
+
+.aws-btn-primary:hover:not(:disabled) {
+  background: var(--aws-orange-hover);
+}
+
+.aws-btn-primary:focus-visible {
+  outline: 2px solid var(--aws-focus);
+  outline-offset: 2px;
+}
+
+.aws-btn-primary:disabled {
+  cursor: not-allowed;
+  opacity: 0.5;
+}
+
+.aws-btn-normal {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 0.375rem;
+  min-height: 32px;
+  padding: 0.25rem 1.25rem;
+  border: 2px solid var(--aws-button-normal-border);
+  background: var(--aws-button-normal-bg);
+  color: var(--aws-text);
+  font-size: 14px;
+  font-weight: 700;
+  line-height: 1.429;
+  cursor: pointer;
+}
+
+.aws-btn-normal:hover:not(:disabled) {
+  background: var(--aws-button-normal-hover);
+  border-color: var(--aws-text);
+}
+
+.aws-btn-normal:focus-visible {
+  outline: 2px solid var(--aws-focus);
+  outline-offset: 2px;
+}
+
+.aws-btn-normal:disabled {
+  cursor: not-allowed;
+  opacity: 0.5;
+}
+
+.aws-btn-link {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-height: 32px;
+  padding: 0.25rem 0.75rem;
+  border: 2px solid transparent;
+  background: transparent;
+  color: var(--aws-link);
+  font-size: 14px;
+  font-weight: 700;
+  cursor: pointer;
+}
+
+.aws-btn-link:hover:not(:disabled) {
+  color: var(--aws-link-hover);
+  text-decoration: underline;
+}
+
+.aws-input {
+  box-sizing: border-box;
+  min-height: 32px;
+  width: 100%;
+  max-width: 100%;
+  border: 2px solid var(--aws-input-border);
+  background: var(--aws-content);
+  padding: 0.25rem 0.5rem;
+  color: var(--aws-text);
+  font-size: 14px;
+  line-height: 1.429;
+  outline: none;
+}
+
+/* Prefer over .aws-input width:100% in compact toolbars (use with !w-* utilities). */
+.aws-toolbar-control {
+  width: auto;
+  max-width: 100%;
+}
+
+.aws-input:focus {
+  border-color: var(--aws-focus);
+  box-shadow: 0 0 0 1px var(--aws-focus);
+}
+
+.aws-input:disabled {
+  opacity: 0.6;
+  cursor: not-allowed;
 }

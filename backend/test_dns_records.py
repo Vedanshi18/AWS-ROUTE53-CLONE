@@ -186,6 +186,197 @@ class DNSRecordAPITestCase(unittest.TestCase):
         self.assertEqual(len(searched_body["items"]), 1)
         self.assertEqual(searched_body["items"][0]["name"], "mail.example.com")
 
+    def test_search_by_value_type_ttl_and_case(self):
+        self._create_record(
+            self.zone_id,
+            {
+                "name": "web",
+                "record_type": "A",
+                "value": "203.0.113.10",
+                "ttl": 300,
+            },
+        )
+        self._create_record(
+            self.zone_id,
+            {
+                "name": "mail",
+                "record_type": "MX",
+                "value": "10 mail.example.com",
+                "ttl": 600,
+            },
+        )
+        self._create_record(
+            self.zone_id,
+            {
+                "name": "cdn",
+                "record_type": "CNAME",
+                "value": "target.example.com",
+                "ttl": 120,
+            },
+        )
+
+        by_ip = self.client.get(
+            f"/hosted-zones/{self.zone_id}/records",
+            params={"search": "203.0.113.10"},
+        )
+        self.assertEqual(by_ip.status_code, 200)
+        self.assertEqual(by_ip.json()["total"], 1)
+        self.assertEqual(by_ip.json()["items"][0]["name"], "web")
+
+        by_type = self.client.get(
+            f"/hosted-zones/{self.zone_id}/records",
+            params={"search": "mx"},
+        )
+        self.assertEqual(by_type.status_code, 200)
+        self.assertEqual(by_type.json()["total"], 1)
+        self.assertEqual(by_type.json()["items"][0]["record_type"], "MX")
+
+        by_name_case = self.client.get(
+            f"/hosted-zones/{self.zone_id}/records",
+            params={"search": "WEB"},
+        )
+        self.assertEqual(by_name_case.status_code, 200)
+        self.assertEqual(by_name_case.json()["total"], 1)
+
+        by_ttl = self.client.get(
+            f"/hosted-zones/{self.zone_id}/records",
+            params={"search": "600"},
+        )
+        self.assertEqual(by_ttl.status_code, 200)
+        self.assertEqual(by_ttl.json()["total"], 1)
+        self.assertEqual(by_ttl.json()["items"][0]["name"], "mail")
+
+        combined = self.client.get(
+            f"/hosted-zones/{self.zone_id}/records",
+            params={"search": "203.0.113", "record_type": "A"},
+        )
+        self.assertEqual(combined.status_code, 200)
+        self.assertEqual(combined.json()["total"], 1)
+
+        combined_miss = self.client.get(
+            f"/hosted-zones/{self.zone_id}/records",
+            params={"search": "203.0.113", "record_type": "MX"},
+        )
+        self.assertEqual(combined_miss.status_code, 200)
+        self.assertEqual(combined_miss.json()["total"], 0)
+
+        # Pagination still applies after search filtering.
+        paged = self.client.get(
+            f"/hosted-zones/{self.zone_id}/records",
+            params={"search": "example.com", "skip": 0, "limit": 1},
+        )
+        self.assertEqual(paged.status_code, 200)
+        body = paged.json()
+        self.assertGreaterEqual(body["total"], 2)
+        self.assertEqual(len(body["items"]), 1)
+
+        cleared = self.client.get(f"/hosted-zones/{self.zone_id}/records")
+        self.assertEqual(cleared.json()["total"], 3)
+
+    def test_exact_duplicate_rejected_multi_value_allowed(self):
+        first = self._create_record(
+            self.zone_id,
+            {
+                "name": "www",
+                "record_type": "A",
+                "value": "203.0.113.10",
+                "ttl": 300,
+            },
+        )
+        self.assertEqual(first.status_code, 201)
+
+        # Same name/type, different value — allowed.
+        second = self._create_record(
+            self.zone_id,
+            {
+                "name": "www",
+                "record_type": "A",
+                "value": "203.0.113.11",
+                "ttl": 300,
+            },
+        )
+        self.assertEqual(second.status_code, 201, second.text)
+
+        # Multiple MX values — allowed.
+        mx1 = self._create_record(
+            self.zone_id,
+            {
+                "name": "@",
+                "record_type": "MX",
+                "value": "10 mail1.example.com",
+                "ttl": 300,
+            },
+        )
+        mx2 = self._create_record(
+            self.zone_id,
+            {
+                "name": "@",
+                "record_type": "MX",
+                "value": "20 mail2.example.com",
+                "ttl": 300,
+            },
+        )
+        self.assertEqual(mx1.status_code, 201, mx1.text)
+        self.assertEqual(mx2.status_code, 201, mx2.text)
+
+        # Exact duplicate (case / trailing-dot equivalent) — rejected.
+        dup = self._create_record(
+            self.zone_id,
+            {
+                "name": "WWW.example.com.",
+                "record_type": "A",
+                "value": "203.0.113.10",
+                "ttl": 300,
+            },
+        )
+        self.assertEqual(dup.status_code, 422, dup.text)
+        self.assertIn("identical", dup.text.lower())
+
+        # Same name/type/value but different TTL is a different record.
+        different_ttl = self._create_record(
+            self.zone_id,
+            {
+                "name": "www",
+                "record_type": "A",
+                "value": "203.0.113.10",
+                "ttl": 60,
+            },
+        )
+        self.assertEqual(different_ttl.status_code, 201, different_ttl.text)
+
+    def test_update_cannot_collide_with_existing_exact_duplicate(self):
+        a = self._create_record(
+            self.zone_id,
+            {
+                "name": "a1",
+                "record_type": "A",
+                "value": "203.0.113.1",
+                "ttl": 300,
+            },
+        )
+        b = self._create_record(
+            self.zone_id,
+            {
+                "name": "a2",
+                "record_type": "A",
+                "value": "203.0.113.2",
+                "ttl": 300,
+            },
+        )
+        self.assertEqual(a.status_code, 201)
+        self.assertEqual(b.status_code, 201)
+        record_id = b.json()["id"]
+
+        collide = self.client.patch(
+            f"/hosted-zones/{self.zone_id}/records/{record_id}",
+            json={
+                "name": "a1",
+                "value": "203.0.113.1",
+                "ttl": 300,
+            },
+        )
+        self.assertEqual(collide.status_code, 422, collide.text)
+
     def test_get_update_and_delete_record(self):
         created = self._create_record(
             self.zone_id,
