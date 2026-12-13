@@ -6,10 +6,21 @@ from typing import Literal
 
 from fastapi import Depends, FastAPI, HTTPException, Query, Request, Response
 from fastapi.middleware.cors import CORSMiddleware
+from sqlalchemy import String, cast, or_
 from sqlalchemy.orm import Session
 
+from bind_import import (
+    MAX_IMPORT_RECORDS,
+    find_conflicts_with_existing,
+    insert_records_atomically,
+    parse_bind_zone_file,
+)
 from database import Base, SessionLocal, engine, get_db
-from dns_validation import DNSValidationError, validate_dns_record_payload
+from dns_validation import (
+    DNSValidationError,
+    exact_duplicate_key,
+    validate_dns_record_payload,
+)
 import models
 import schemas
 from settings import get_cors_origins, session_cookie_kwargs
@@ -366,6 +377,45 @@ def raise_dns_validation_error(error: DNSValidationError) -> None:
     )
 
 
+def find_exact_duplicate_record(
+    db: Session,
+    *,
+    zone_id: int,
+    zone_name: str,
+    name: str,
+    record_type: str,
+    value: str,
+    ttl: int,
+    exclude_record_id: int | None = None,
+) -> models.DNSRecord | None:
+    """Return an existing zone record that is an exact duplicate, if any."""
+    target = exact_duplicate_key(
+        name=name,
+        record_type=record_type,
+        value=value,
+        ttl=ttl,
+        zone_name=zone_name,
+    )
+    existing = (
+        db.query(models.DNSRecord)
+        .filter(models.DNSRecord.zone_id == zone_id)
+        .all()
+    )
+    for row in existing:
+        if exclude_record_id is not None and row.id == exclude_record_id:
+            continue
+        candidate = exact_duplicate_key(
+            name=row.name,
+            record_type=row.record_type,
+            value=row.value,
+            ttl=row.ttl,
+            zone_name=zone_name,
+        )
+        if candidate == target:
+            return row
+    return None
+
+
 # CREATE DNS RECORD
 @app.post(
     "/hosted-zones/{zone_id}/records",
@@ -390,6 +440,25 @@ def create_dns_record(
     except DNSValidationError as error:
         raise_dns_validation_error(error)
 
+    duplicate = find_exact_duplicate_record(
+        db,
+        zone_id=zone_id,
+        zone_name=zone.name,
+        name=cleaned_name,
+        record_type=record.record_type,
+        value=cleaned_value,
+        ttl=record.ttl,
+    )
+    if duplicate is not None:
+        raise_dns_validation_error(
+            DNSValidationError(
+                "An identical DNS record already exists in this hosted zone "
+                f"(name={duplicate.name}, type={duplicate.record_type}, "
+                f"value={duplicate.value}, ttl={duplicate.ttl}).",
+                field="value",
+            )
+        )
+
     new_record = models.DNSRecord(
         name=cleaned_name,
         record_type=record.record_type,
@@ -403,6 +472,161 @@ def create_dns_record(
     db.refresh(new_record)
 
     return new_record
+
+
+def _run_bind_import(
+    *,
+    zone_id: int,
+    payload: schemas.BindImportRequest,
+    db: Session,
+    current_user: models.User,
+) -> schemas.BindImportResponse:
+    """
+    Parse/validate the entire zone file, then insert all records in one
+    SQLAlchemy transaction. Conflicts or errors leave the zone unchanged.
+    """
+    zone = get_hosted_zone_or_404(zone_id, db, current_user.id)
+    parsed = parse_bind_zone_file(payload.zone_file, zone.name)
+
+    issues = [
+        schemas.BindImportIssue(
+            line=issue.line,
+            message=issue.message,
+            raw=issue.raw,
+        )
+        for issue in parsed.issues
+    ]
+    conflicts = [
+        schemas.BindImportConflict(
+            line=conflict.line,
+            name=conflict.name,
+            record_type=conflict.record_type,
+            reason=conflict.reason,
+            raw=conflict.raw,
+        )
+        for conflict in parsed.conflicts
+    ]
+
+    if parsed.conflicts:
+        return schemas.BindImportResponse(
+            success=False,
+            imported=0,
+            message=(
+                f"Import blocked: {len(parsed.conflicts)} conflict"
+                f"{'' if len(parsed.conflicts) == 1 else 's'} in the zone file. "
+                "No records were created."
+            ),
+            issues=issues,
+            conflicts=conflicts,
+        )
+
+    if not parsed.records:
+        return schemas.BindImportResponse(
+            success=False,
+            imported=0,
+            message=(
+                parsed.issues[0].message
+                if parsed.issues
+                else "No valid records to import."
+            ),
+            issues=issues,
+            conflicts=conflicts,
+        )
+
+    if len(parsed.records) > MAX_IMPORT_RECORDS:
+        return schemas.BindImportResponse(
+            success=False,
+            imported=0,
+            message=(
+                f"Import blocked: zone file contains {len(parsed.records)} "
+                f"records; maximum is {MAX_IMPORT_RECORDS}."
+            ),
+            issues=issues,
+            conflicts=conflicts,
+        )
+
+    existing = (
+        db.query(models.DNSRecord)
+        .filter(models.DNSRecord.zone_id == zone_id)
+        .all()
+    )
+    existing_conflicts = find_conflicts_with_existing(
+        parsed.records,
+        existing,
+        zone.name,
+    )
+    if existing_conflicts:
+        conflict_models = [
+            schemas.BindImportConflict(
+                line=conflict.line,
+                name=conflict.name,
+                record_type=conflict.record_type,
+                reason=conflict.reason,
+                raw=conflict.raw,
+            )
+            for conflict in existing_conflicts
+        ]
+        return schemas.BindImportResponse(
+            success=False,
+            imported=0,
+            message=(
+                f"Import blocked: {len(existing_conflicts)} record"
+                f"{'' if len(existing_conflicts) == 1 else 's'} already exist "
+                "in this hosted zone. No records were created."
+            ),
+            issues=issues,
+            conflicts=conflict_models,
+        )
+
+    try:
+        imported = insert_records_atomically(
+            db,
+            zone_id=zone_id,
+            records=parsed.records,
+        )
+    except Exception as error:
+        db.rollback()
+        return schemas.BindImportResponse(
+            success=False,
+            imported=0,
+            message=(
+                "Import failed during database write; no records were created "
+                f"({error})."
+            ),
+            issues=issues,
+            conflicts=conflicts,
+        )
+
+    return schemas.BindImportResponse(
+        success=True,
+        imported=imported,
+        message=(
+            f"Imported {imported} DNS record"
+            f"{'' if imported == 1 else 's'}."
+        ),
+        issues=issues,
+        conflicts=[],
+    )
+
+
+# ATOMIC BIND ZONE FILE IMPORT
+# Registered before /records/{record_id} so "import" is never treated as an id.
+@app.post(
+    "/hosted-zones/{zone_id}/records/import",
+    response_model=schemas.BindImportResponse,
+)
+def import_bind_zone_file(
+    zone_id: int,
+    payload: schemas.BindImportRequest,
+    db: Session = Depends(get_db),
+    current_user: models.User = Depends(get_current_user),
+):
+    return _run_bind_import(
+        zone_id=zone_id,
+        payload=payload,
+        db=db,
+        current_user=current_user,
+    )
 
 
 # VIEW AND SEARCH DNS RECORDS
@@ -431,9 +655,15 @@ def get_dns_records(
         models.DNSRecord.zone_id == zone_id
     )
 
-    if search:
+    if search and search.strip():
+        term = f"%{search.strip()}%"
         query = query.filter(
-            models.DNSRecord.name.ilike(f"%{search}%")
+            or_(
+                models.DNSRecord.name.ilike(term),
+                models.DNSRecord.record_type.ilike(term),
+                models.DNSRecord.value.ilike(term),
+                cast(models.DNSRecord.ttl, String).ilike(term),
+            )
         )
 
     if record_type is not None:
@@ -512,6 +742,27 @@ def update_dns_record(
         )
     except DNSValidationError as error:
         raise_dns_validation_error(error)
+
+    effective_ttl = payload.get("ttl", record.ttl)
+    duplicate = find_exact_duplicate_record(
+        db,
+        zone_id=zone_id,
+        zone_name=zone.name,
+        name=cleaned_name,
+        record_type=effective_type,
+        value=cleaned_value,
+        ttl=effective_ttl,
+        exclude_record_id=record.id,
+    )
+    if duplicate is not None:
+        raise_dns_validation_error(
+            DNSValidationError(
+                "An identical DNS record already exists in this hosted zone "
+                f"(name={duplicate.name}, type={duplicate.record_type}, "
+                f"value={duplicate.value}, ttl={duplicate.ttl}).",
+                field="value",
+            )
+        )
 
     # Only write fields the client sent. Unchanged name/value keep exact DB text
     # (TTL-only updates must not rewrite or re-normalize them).

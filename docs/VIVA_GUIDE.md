@@ -13,7 +13,7 @@ Source-accurate answers for a short viva/demo. Keep answers short; point to file
 ## 2. Frontend ↔ backend communication
 
 - Browser loads Next.js on `:3000`.
-- `frontend/src/lib/api.ts` calls FastAPI via `API_BASE_URL` from `frontend/src/lib/config.ts` (default `http://localhost:8000`).
+- `frontend/src/lib/api.ts` calls FastAPI via `API_BASE_URL` / `NEXT_PUBLIC_API_BASE_URL` (default `http://localhost:8000`).
 - Every request uses `credentials: "include"` so the `session_token` cookie is sent.
 - CORS on the API allows the frontend origin (default `http://localhost:3000`; override with `CORS_ORIGINS`).
 
@@ -58,9 +58,9 @@ SQLite FKs enabled with `PRAGMA foreign_keys=ON` in `database.py`.
 
 **Zones UI:** `/hosted-zones` — create/edit/delete modals, table actions.
 
-**Records UI:** `/hosted-zones/[zoneId]/records` — nested under a zone.
+**Records UI:** `/hosted-zones/[zoneId]` Records tab (deep link `/records` redirects there).
 
-**API:** `POST/GET/PATCH/DELETE /hosted-zones` and `/hosted-zones/{id}/records[/{recordId}]`.
+**API:** `POST/GET/PATCH/DELETE /hosted-zones` and `/hosted-zones/{id}/records[/{recordId}]`, plus `POST /hosted-zones/{id}/records/import` for atomic BIND import.
 
 Supported types: A, AAAA, CNAME, TXT, MX, NS, PTR, SRV, CAA (single `value` string; TTL default 300).
 
@@ -108,11 +108,11 @@ Ignored while focus is in `input` / `textarea` / `select` / contenteditable (Esc
 
 ## 12. Testing strategy and limitations
 
-- Backend: `unittest` modules `test_auth`, `test_dns_records`, `test_hardening`, `test_settings`, `test_postgres_readiness` (44 tests).
-- Frontend: ESLint, `tsc --noEmit`, `next build`.
-- Manual/browser smoke for bonuses and CRUD.
+- Backend: `pytest` over `test_*.py` (auth, DNS CRUD/validation, BIND import, bulk delete, hardening/IDOR, settings, Postgres readiness) — currently 90+ tests.
+- Frontend: ESLint, `tsc --noEmit`, `npm run test` (unit), `next build`.
+- Manual/browser smoke for console UX and CRUD.
 
-**Limitations:** unsalted SHA-256 passwords; no deep DNS RDATA format validation; placeholder nav sections; SQLite on Vercel Functions is **not** durable.
+**Limitations:** unsalted SHA-256 passwords; placeholder nav sections (Dashboard extras, Health checks, Traffic policies, Resolver, Profiles, DNSSEC, Tags); SQLite on ephemeral hosts is **not** durable without a volume.
 
 ## 13. Vercel deployment and SQLite persistence
 

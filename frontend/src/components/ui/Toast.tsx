@@ -1,5 +1,8 @@
 "use client";
 
+import { useEffect, useRef } from "react";
+import { useOptionalFlashbar } from "@/components/console/FlashbarProvider";
+
 export type ToastMessage = {
   type: "success" | "error";
   text: string;
@@ -10,8 +13,43 @@ type ToastProps = {
   onClose: () => void;
 };
 
+/**
+ * Bridges page-level toast state into the console Flashbar when available.
+ * Falls back to a fixed corner notice outside the authenticated shell.
+ */
 export default function Toast({ toast, onClose }: ToastProps) {
-  if (!toast) {
+  const flashbar = useOptionalFlashbar();
+  const flashbarRef = useRef(flashbar);
+  const onCloseRef = useRef(onClose);
+  const lastPushedRef = useRef<string | null>(null);
+
+  useEffect(() => {
+    flashbarRef.current = flashbar;
+  }, [flashbar]);
+
+  useEffect(() => {
+    onCloseRef.current = onClose;
+  }, [onClose]);
+
+  useEffect(() => {
+    if (!toast) {
+      lastPushedRef.current = null;
+      return;
+    }
+
+    const key = `${toast.type}:${toast.text}`;
+    if (lastPushedRef.current === key) {
+      return;
+    }
+    lastPushedRef.current = key;
+
+    if (flashbarRef.current) {
+      flashbarRef.current.pushFlash(toast.type, toast.text);
+      onCloseRef.current();
+    }
+  }, [toast]);
+
+  if (!toast || flashbar) {
     return null;
   }
 
