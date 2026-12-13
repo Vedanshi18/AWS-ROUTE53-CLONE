@@ -2,7 +2,8 @@
 
 import Link from "next/link";
 import { useParams } from "next/navigation";
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect, useMemo, useState } from "react";
+import { useBreadcrumbSetLabelOptional } from "@/components/console/BreadcrumbOverrideContext";
 import DeleteRecordDialog from "@/components/dns-records/DeleteRecordDialog";
 import DnsRecordFilters, {
   type DnsRecordFilterValues,
@@ -12,6 +13,7 @@ import DnsRecordFormModal, {
 } from "@/components/dns-records/DnsRecordFormModal";
 import DnsRecordsTable from "@/components/dns-records/DnsRecordsTable";
 import ExportRecordsMenu from "@/components/dns-records/ExportRecordsMenu";
+import ImportBindModal from "@/components/dns-records/ImportBindModal";
 import PaginationBar from "@/components/hosted-zones/PaginationBar";
 import {
   useCreateShortcut,
@@ -27,13 +29,22 @@ import {
   updateDnsRecord,
   type DnsRecord,
   type HostedZone,
+  type SortBy,
 } from "@/lib/api";
+import {
+  mergeSelectionCache,
+  resolveSelectedItems,
+  selectPageIds,
+  toggleIdInSelection,
+} from "@/lib/selection";
 
 const PAGE_LIMIT = 10;
 
 const DEFAULT_FILTERS: DnsRecordFilterValues = {
   search: "",
   recordType: "",
+  routingPolicy: "",
+  alias: "",
   sortBy: "name",
   sortOrder: "asc",
 };
@@ -50,13 +61,29 @@ function parseZoneId(raw: string | string[] | undefined): number | null {
   return parsed;
 }
 
-export default function DnsRecordsPageClient() {
-  const params = useParams();
-  const zoneId = parseZoneId(params?.zoneId);
+type DnsRecordsPageClientProps = {
+  /** When true, omit outer page chrome (used inside zone details tabs). */
+  embedded?: boolean;
+  zoneIdOverride?: number;
+  zoneOverride?: HostedZone | null;
+  /** Notified after create/update/delete/import so parent details can refresh counts. */
+  onRecordsChanged?: () => void;
+};
 
-  const [zone, setZone] = useState<HostedZone | null>(null);
+export default function DnsRecordsPageClient({
+  embedded = false,
+  zoneIdOverride,
+  zoneOverride = null,
+  onRecordsChanged,
+}: DnsRecordsPageClientProps) {
+  const params = useParams();
+  const zoneIdFromRoute = parseZoneId(params?.zoneId);
+  const zoneId = zoneIdOverride ?? zoneIdFromRoute;
+
+  const [fetchedZone, setFetchedZone] = useState<HostedZone | null>(null);
   const [zoneError, setZoneError] = useState<string | null>(null);
-  const [zoneLoading, setZoneLoading] = useState(true);
+  const [zoneLoading, setZoneLoading] = useState(!zoneOverride);
+  const zone = zoneOverride ?? fetchedZone;
 
   const [filters, setFilters] = useState<DnsRecordFilterValues>(DEFAULT_FILTERS);
   const [skip, setSkip] = useState(0);
@@ -65,6 +92,11 @@ export default function DnsRecordsPageClient() {
   const [loading, setLoading] = useState(false);
   const [listError, setListError] = useState<string | null>(null);
   const [toast, setToast] = useState<ToastMessage | null>(null);
+  const [selectedIds, setSelectedIds] = useState<number[]>([]);
+  const [selectionCache, setSelectionCache] = useState<
+    Record<number, DnsRecord>
+  >({});
+  const [selectingAllMatching, setSelectingAllMatching] = useState(false);
 
   const [formOpen, setFormOpen] = useState(false);
   const [formMode, setFormMode] = useState<"create" | "edit">("create");
@@ -73,18 +105,41 @@ export default function DnsRecordsPageClient() {
   const [formError, setFormError] = useState<string | null>(null);
 
   const [deleteOpen, setDeleteOpen] = useState(false);
-  const [deletingRecord, setDeletingRecord] = useState<DnsRecord | null>(null);
+  const [deletingRecords, setDeletingRecords] = useState<DnsRecord[]>([]);
   const [deleteSubmitting, setDeleteSubmitting] = useState(false);
   const [deleteError, setDeleteError] = useState<string | null>(null);
+  const [importOpen, setImportOpen] = useState(false);
+  const setBreadcrumbLabel = useBreadcrumbSetLabelOptional();
+
+  // Alias=Yes never matches (no alias records). Alias=No / All show API page.
+  const visibleRecords = useMemo(() => {
+    if (filters.alias === "yes") {
+      return [];
+    }
+    return records;
+  }, [filters.alias, records]);
+
+  const visibleTotal =
+    filters.alias === "yes" ? 0 : total;
+
+  // Resolve from cache so off-page selections survive pagination (bulk delete bugfix).
+  const selectedRecords = useMemo(
+    () => resolveSelectedItems(selectedIds, selectionCache),
+    [selectedIds, selectionCache]
+  );
+
+  const pageSelectedCount = visibleRecords.filter((record) =>
+    selectedIds.includes(record.id)
+  ).length;
 
   const loadZone = useCallback(async (id: number) => {
     setZoneLoading(true);
     setZoneError(null);
     try {
       const response = await getHostedZone(id);
-      setZone(response);
+      setFetchedZone(response);
     } catch (error) {
-      setZone(null);
+      setFetchedZone(null);
       setZoneError(
         error instanceof ApiError
           ? error.detail
@@ -110,6 +165,9 @@ export default function DnsRecordsPageClient() {
         });
 
         let adjustedSkip = nextSkip;
+        let items = response.items;
+        let nextTotal = response.total;
+
         if (response.total > 0 && response.items.length === 0 && nextSkip > 0) {
           adjustedSkip = Math.max(
             0,
@@ -124,16 +182,16 @@ export default function DnsRecordsPageClient() {
               sort_by: nextFilters.sortBy,
               sort_order: nextFilters.sortOrder,
             });
-            setRecords(retry.items);
-            setTotal(retry.total);
-            setSkip(adjustedSkip);
-            return;
+            items = retry.items;
+            nextTotal = retry.total;
           }
         }
 
-        setRecords(response.items);
-        setTotal(response.total);
-        setSkip(response.skip);
+        setRecords(items);
+        setTotal(nextTotal);
+        setSkip(adjustedSkip);
+        // Keep cross-page selection; only refresh cache with rows we can see.
+        setSelectionCache((current) => mergeSelectionCache(current, items));
       } catch (error) {
         const message =
           error instanceof ApiError
@@ -150,14 +208,25 @@ export default function DnsRecordsPageClient() {
   );
 
   useEffect(() => {
-    if (zoneId === null) {
+    if (zoneOverride || zoneId === null) {
       return;
     }
     const handle = window.setTimeout(() => {
       void loadZone(zoneId);
     }, 0);
     return () => window.clearTimeout(handle);
-  }, [zoneId, loadZone]);
+  }, [zoneId, zoneOverride, loadZone]);
+
+  useEffect(() => {
+    if (embedded || !setBreadcrumbLabel || zoneId === null || !zone?.name) {
+      return;
+    }
+    const key = `hosted-zone:${zoneId}`;
+    setBreadcrumbLabel(key, zone.name);
+    return () => {
+      setBreadcrumbLabel(key, null);
+    };
+  }, [embedded, setBreadcrumbLabel, zoneId, zone?.name]);
 
   useEffect(() => {
     if (zoneId === null || !zone) {
@@ -169,6 +238,12 @@ export default function DnsRecordsPageClient() {
     }, 300);
     return () => window.clearTimeout(handle);
   }, [zoneId, zone, filters, loadRecords]);
+
+  function handleFiltersChange(next: DnsRecordFilterValues) {
+    setSelectedIds([]);
+    setSelectionCache({});
+    setFilters(next);
+  }
 
   const invalidZoneId = zoneId === null;
   const resolvedZoneError = invalidZoneId
@@ -183,21 +258,102 @@ export default function DnsRecordsPageClient() {
     setFormOpen(true);
   }, []);
 
-  function openEditModal(record: DnsRecord) {
+  function openEditSelected() {
+    if (selectedRecords.length !== 1) {
+      return;
+    }
+    openEditRecord(selectedRecords[0]);
+  }
+
+  function openEditRecord(record: DnsRecord) {
     setFormMode("edit");
     setEditingRecord(record);
     setFormError(null);
     setFormOpen(true);
+    setSelectedIds([record.id]);
+    setSelectionCache((current) => mergeSelectionCache(current, [record]));
   }
 
-  function openDeleteDialog(record: DnsRecord) {
-    setDeletingRecord(record);
+  function openDeleteSelected() {
+    if (selectedRecords.length === 0) {
+      return;
+    }
+    // Snapshot the full cached selection (may span pages).
+    setDeletingRecords([...selectedRecords]);
     setDeleteError(null);
     setDeleteOpen(true);
   }
 
+  async function selectAllMatchingRecords() {
+    if (
+      !zoneId ||
+      selectingAllMatching ||
+      formSubmitting ||
+      deleteSubmitting
+    ) {
+      return;
+    }
+    setSelectingAllMatching(true);
+    try {
+      if (filters.alias === "yes") {
+        setSelectedIds([]);
+        setSelectionCache({});
+        return;
+      }
+      // Page through the same server-side search/type filters as the table.
+      const matched: DnsRecord[] = [];
+      let nextSkip = 0;
+      const pageSize = 100;
+      while (true) {
+        const page = await listDnsRecords(zoneId, {
+          search: filters.search.trim() || undefined,
+          record_type: filters.recordType || undefined,
+          skip: nextSkip,
+          limit: pageSize,
+          sort_by: filters.sortBy,
+          sort_order: filters.sortOrder,
+        });
+        matched.push(...page.items);
+        if (matched.length >= page.total || page.items.length === 0) {
+          break;
+        }
+        nextSkip += page.items.length;
+      }
+      setSelectedIds(matched.map((record) => record.id));
+      setSelectionCache((current) => mergeSelectionCache(current, matched));
+      setToast({
+        type: "success",
+        text: `Selected ${matched.length} matching DNS record${
+          matched.length === 1 ? "" : "s"
+        }.`,
+      });
+    } catch (error) {
+      setToast({
+        type: "error",
+        text:
+          error instanceof ApiError
+            ? error.detail
+            : "Unable to select all matching records.",
+      });
+    } finally {
+      setSelectingAllMatching(false);
+    }
+  }
+
+  function handleToggleSort(column: SortBy) {
+    setFilters((current) => {
+      if (current.sortBy === column) {
+        return {
+          ...current,
+          sortOrder: current.sortOrder === "asc" ? "desc" : "asc",
+        };
+      }
+      return { ...current, sortBy: column, sortOrder: "asc" };
+    });
+  }
+
   useCreateShortcut(
-    !invalidZoneId && zone && !formOpen && !deleteOpen
+    !invalidZoneId && zone && !formOpen && !deleteOpen && !importOpen
       ? openCreateModal
       : null
   );
@@ -209,7 +365,12 @@ export default function DnsRecordsPageClient() {
   useEscapeShortcut(deleteOpen, () => {
     if (!deleteSubmitting) {
       setDeleteOpen(false);
-      setDeletingRecord(null);
+      setDeletingRecords([]);
+    }
+  });
+  useEscapeShortcut(importOpen, () => {
+    if (!formSubmitting) {
+      setImportOpen(false);
     }
   });
 
@@ -242,6 +403,7 @@ export default function DnsRecordsPageClient() {
       if (formMode === "create") {
         setSkip(0);
       }
+      onRecordsChanged?.();
     } catch (error) {
       setFormError(
         error instanceof ApiError
@@ -254,26 +416,65 @@ export default function DnsRecordsPageClient() {
   }
 
   async function handleDeleteConfirm() {
-    if (!zoneId || !deletingRecord || deleteSubmitting) {
+    if (!zoneId || deletingRecords.length === 0 || deleteSubmitting) {
       return;
     }
     setDeleteSubmitting(true);
     setDeleteError(null);
-    try {
-      await deleteDnsRecord(zoneId, deletingRecord.id);
-      setToast({ type: "success", text: "DNS record deleted successfully." });
-      setDeleteOpen(false);
-      setDeletingRecord(null);
-      await loadRecords(zoneId, skip, filters);
-    } catch (error) {
-      setDeleteError(
-        error instanceof ApiError
-          ? error.detail
-          : "Unable to delete DNS record."
-      );
-    } finally {
-      setDeleteSubmitting(false);
+    const targets = [...deletingRecords];
+    let deleted = 0;
+    const failures: string[] = [];
+
+    for (const record of targets) {
+      try {
+        await deleteDnsRecord(zoneId, record.id);
+        deleted += 1;
+      } catch (error) {
+        const detail =
+          error instanceof ApiError
+            ? error.detail
+            : "Unable to delete DNS record.";
+        failures.push(`${record.name} (${record.record_type}): ${detail}`);
+      }
     }
+
+    await loadRecords(zoneId, skip, filters);
+    onRecordsChanged?.();
+    setSelectedIds([]);
+    setSelectionCache({});
+
+    if (failures.length === 0) {
+      setToast({
+        type: "success",
+        text:
+          deleted === 1
+            ? "DNS record deleted successfully."
+            : `${deleted} DNS records deleted successfully.`,
+      });
+      setDeleteOpen(false);
+      setDeletingRecords([]);
+    } else if (deleted === 0) {
+      setDeleteError(
+        `No DNS records were deleted. ${failures[0]}${
+          failures.length > 1 ? ` (+${failures.length - 1} more)` : ""
+        }`
+      );
+    } else {
+      setToast({
+        type: "error",
+        text: `Deleted ${deleted} of ${targets.length} DNS records. ${failures.length} failed.`,
+      });
+      setDeleteError(failures.join(" · "));
+      setDeletingRecords(
+        targets.filter((record) =>
+          failures.some((failure) =>
+            failure.startsWith(`${record.name} (${record.record_type}):`)
+          )
+        )
+      );
+    }
+
+    setDeleteSubmitting(false);
   }
 
   if (!invalidZoneId && zoneLoading) {
@@ -287,99 +488,185 @@ export default function DnsRecordsPageClient() {
   if (showZoneError || !zone || zoneId === null) {
     return (
       <div className="space-y-4">
-        <nav className="text-sm text-aws-text-secondary">
-          <Link href="/hosted-zones" className="text-aws-link hover:underline">
-            Hosted Zones
-          </Link>
-          <span className="mx-2">›</span>
-          <span className="text-aws-text">Records</span>
-        </nav>
-        <div className="border border-aws-danger-border bg-aws-danger-bg px-4 py-6 text-sm text-aws-danger-text">
-          <p className="font-semibold">Unable to open DNS records</p>
-          <p className="mt-2">
-            {resolvedZoneError ??
-              "This hosted zone could not be found or you do not have access to it."}
+        {!embedded ? (
+          <div className="border border-aws-danger-border bg-aws-danger-bg px-4 py-6 text-sm text-aws-danger-text">
+            <p className="font-semibold">Unable to open DNS records</p>
+            <p className="mt-2">
+              {resolvedZoneError ??
+                "This hosted zone could not be found or you do not have access to it."}
+            </p>
+            <Link
+              href="/hosted-zones"
+              className="mt-4 inline-flex text-aws-link hover:underline"
+            >
+              Return to Hosted Zones
+            </Link>
+          </div>
+        ) : (
+          <p className="text-sm text-aws-danger-text">
+            {resolvedZoneError ?? "Unable to load records for this zone."}
           </p>
-          <Link
-            href="/hosted-zones"
-            className="mt-4 inline-flex text-aws-link hover:underline"
-          >
-            Return to Hosted Zones
-          </Link>
-        </div>
+        )}
       </div>
     );
   }
 
-  return (
-    <div className="space-y-6">
-      <nav className="text-sm text-aws-text-secondary">
-        <Link href="/hosted-zones" className="text-aws-link hover:underline">
-          Hosted Zones
-        </Link>
-        <span className="mx-2">›</span>
-        <span className="text-aws-text">{zone.name}</span>
-        <span className="mx-2">›</span>
-        <span className="text-aws-text">Records</span>
-      </nav>
+  const busy = formSubmitting || deleteSubmitting;
 
-      <header className="border-b border-aws-sidebar-border pb-4">
-        <p className="text-xs font-semibold uppercase tracking-[0.12em] text-aws-text-secondary">
-          Route 53
-        </p>
-        <div className="mt-1 flex flex-col gap-3 sm:flex-row sm:items-end sm:justify-between">
-          <div>
-            <h1 className="text-2xl font-semibold text-aws-text">
-              DNS records
-            </h1>
-            <p className="mt-2 max-w-3xl text-sm leading-6 text-aws-text-secondary">
-              Manage DNS records for{" "}
-              <span className="font-medium text-aws-text">{zone.name}</span>
-              {zone.zone_type ? ` (${zone.zone_type})` : ""}.
-            </p>
+  return (
+    <div className={embedded ? "space-y-3" : "space-y-4"}>
+      {!embedded ? (
+        <header className="border-b border-aws-sidebar-border pb-3">
+          <h1 className="text-xl font-bold text-aws-text">Records</h1>
+          <p className="mt-1 text-sm text-aws-text-secondary">
+            Manage DNS records for{" "}
+            <Link
+              href={`/hosted-zones/${zone.id}`}
+              className="font-medium text-aws-link hover:underline"
+            >
+              {zone.name}
+            </Link>
+            .
+          </p>
+        </header>
+      ) : null}
+
+      <section className="border border-aws-sidebar-border bg-aws-content">
+        <div className="flex flex-col gap-2 border-b border-aws-sidebar-border px-3 py-2 lg:flex-row lg:items-center lg:justify-between">
+          <div className="min-w-0">
+            <h2 className="text-sm font-bold text-aws-text">
+              Records ({visibleTotal})
+            </h2>
+            {selectedIds.length > 0 ? (
+              <p className="mt-0.5 text-xs text-aws-text-secondary">
+                {selectedIds.length} selected
+                {selectedIds.length > pageSelectedCount
+                  ? ` (${pageSelectedCount} on this page)`
+                  : ""}
+                {" · "}
+                <button
+                  type="button"
+                  className="font-semibold text-aws-link hover:underline"
+                  onClick={() => {
+                    setSelectedIds([]);
+                    setSelectionCache({});
+                  }}
+                >
+                  Clear
+                </button>
+              </p>
+            ) : null}
           </div>
           <div className="flex flex-wrap gap-2">
-            <Link
-              href="/hosted-zones"
-              className="inline-flex items-center justify-center border border-aws-sidebar-border bg-aws-content px-3 py-2 text-sm font-medium text-aws-text hover:border-aws-orange"
+            <button
+              type="button"
+              className="aws-btn-normal"
+              disabled={busy || selectedRecords.length !== 1}
+              onClick={openEditSelected}
             >
-              Back to Hosted Zones
-            </Link>
+              Edit
+            </button>
+            <button
+              type="button"
+              className="aws-btn-normal"
+              disabled={busy || selectedRecords.length === 0}
+              onClick={openDeleteSelected}
+            >
+              {selectedRecords.length > 1
+                ? `Delete record (${selectedRecords.length})`
+                : "Delete record"}
+            </button>
+            <button
+              type="button"
+              className="aws-btn-normal"
+              disabled={busy}
+              onClick={() => setImportOpen(true)}
+            >
+              Import zone file
+            </button>
             <ExportRecordsMenu
               zone={zone}
-              disabled={formSubmitting || deleteSubmitting}
+              disabled={busy}
               onSuccess={(text) => setToast({ type: "success", text })}
               onError={(text) => setToast({ type: "error", text })}
             />
             <button
               type="button"
+              className="aws-btn-primary"
+              disabled={busy}
               onClick={openCreateModal}
-              className="inline-flex items-center justify-center bg-aws-orange px-3 py-2 text-sm font-semibold text-aws-squid-ink hover:bg-aws-orange-dark"
             >
               Create record
             </button>
           </div>
         </div>
-      </header>
 
-      <section className="border border-aws-sidebar-border bg-aws-content">
         <DnsRecordFilters
           values={filters}
-          onChange={setFilters}
-          disabled={formSubmitting || deleteSubmitting}
+          onChange={handleFiltersChange}
+          disabled={busy}
+          matchCount={visibleTotal}
         />
+        {visibleTotal > visibleRecords.length &&
+        pageSelectedCount === visibleRecords.length &&
+        visibleRecords.length > 0 ? (
+          <div className="border-b border-aws-sidebar-border bg-aws-info-bg px-3 py-2 text-xs text-aws-info-text">
+            All {visibleRecords.length} records on this page are selected.{" "}
+            <button
+              type="button"
+              className="font-semibold text-aws-link hover:underline disabled:opacity-60"
+              disabled={selectingAllMatching || busy}
+              onClick={() => void selectAllMatchingRecords()}
+            >
+              {selectingAllMatching
+                ? "Selecting…"
+                : `Select all ${visibleTotal} matching records`}
+            </button>
+          </div>
+        ) : null}
         <DnsRecordsTable
-          records={records}
+          records={visibleRecords}
           loading={loading}
-          error={listError}
-          onEdit={openEditModal}
-          onDelete={openDeleteDialog}
+          error={
+            filters.alias === "yes"
+              ? null
+              : listError
+          }
+          selectedIds={selectedIds}
+          sortBy={filters.sortBy}
+          sortOrder={filters.sortOrder}
+          onToggleSort={handleToggleSort}
+          onToggleSelect={(recordId) => {
+            const record = visibleRecords.find((item) => item.id === recordId);
+            setSelectedIds((current) => toggleIdInSelection(current, recordId));
+            if (record) {
+              setSelectionCache((current) =>
+                mergeSelectionCache(current, [record])
+              );
+            }
+          }}
+          onToggleSelectAll={() => {
+            const pageIds = visibleRecords.map((record) => record.id);
+            const selectAllOnPage = !visibleRecords.every((record) =>
+              selectedIds.includes(record.id)
+            );
+            setSelectedIds((current) =>
+              selectPageIds(current, pageIds, selectAllOnPage)
+            );
+            if (selectAllOnPage) {
+              setSelectionCache((current) =>
+                mergeSelectionCache(current, visibleRecords)
+              );
+            }
+          }}
+          onCreate={openCreateModal}
+          onOpenRecord={openEditRecord}
         />
         <PaginationBar
-          total={total}
+          total={visibleTotal}
           skip={skip}
           limit={PAGE_LIMIT}
-          disabled={loading}
+          disabled={loading || busy}
           itemLabel="records"
           onPageChange={(nextSkip) => {
             setSkip(nextSkip);
@@ -398,7 +685,7 @@ export default function DnsRecordsPageClient() {
         mode={formMode}
         initialRecord={editingRecord}
         submitting={formSubmitting}
-        zoneName={zone?.name ?? ""}
+        zoneName={zone.name}
         error={formError}
         onClose={() => {
           if (!formSubmitting) {
@@ -409,17 +696,44 @@ export default function DnsRecordsPageClient() {
       />
 
       <DeleteRecordDialog
+        key={
+          deleteOpen
+            ? `delete-${deletingRecords.map((r) => r.id).join("-")}`
+            : "delete-closed"
+        }
         open={deleteOpen}
-        record={deletingRecord}
+        records={deletingRecords}
         submitting={deleteSubmitting}
         error={deleteError}
         onCancel={() => {
           if (!deleteSubmitting) {
             setDeleteOpen(false);
-            setDeletingRecord(null);
+            setDeletingRecords([]);
           }
         }}
         onConfirm={handleDeleteConfirm}
+      />
+
+      <ImportBindModal
+        key={importOpen ? "import-open" : "import-closed"}
+        open={importOpen}
+        zone={zone}
+        onClose={() => setImportOpen(false)}
+        onImported={(count) => {
+          setToast({
+            type: "success",
+            text: `Imported ${count} DNS record${count === 1 ? "" : "s"} from BIND.`,
+          });
+          void loadRecords(zoneId, 0, filters);
+          setSkip(0);
+          onRecordsChanged?.();
+        }}
+        onPartialImport={() => {
+          void loadRecords(zoneId, 0, filters);
+          setSkip(0);
+          onRecordsChanged?.();
+        }}
+        onError={(message) => setToast({ type: "error", text: message })}
       />
 
       <Toast toast={toast} onClose={() => setToast(null)} />

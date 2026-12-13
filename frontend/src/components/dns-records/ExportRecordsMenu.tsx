@@ -111,7 +111,7 @@ export default function ExportRecordsMenu({
         aria-expanded={open}
         aria-controls={menuId}
         onClick={() => setOpen((current) => !current)}
-        className="inline-flex items-center justify-center border border-aws-sidebar-border bg-aws-content px-3 py-2 text-sm font-medium text-aws-text hover:border-aws-orange disabled:cursor-not-allowed disabled:opacity-60"
+        className="aws-btn-normal"
       >
         {exporting ? "Exporting…" : "Export"}
       </button>
@@ -121,12 +121,12 @@ export default function ExportRecordsMenu({
           id={menuId}
           role="menu"
           aria-label="Export DNS records"
-          className="absolute right-0 z-20 mt-1 w-52 border border-aws-sidebar-border bg-aws-content shadow-md"
+          className="absolute right-0 z-20 mt-1 w-56 border border-aws-sidebar-border bg-aws-content shadow-md"
         >
           <button
             type="button"
             role="menuitem"
-            className="block w-full px-3 py-2 text-left text-sm text-aws-text hover:bg-aws-sidebar"
+            className="block w-full px-3 py-2 text-left text-sm text-aws-text hover:bg-aws-nav-hover-bg"
             onClick={() => void handleExport("json")}
           >
             Export as JSON
@@ -134,7 +134,7 @@ export default function ExportRecordsMenu({
           <button
             type="button"
             role="menuitem"
-            className="block w-full border-t border-aws-sidebar-border px-3 py-2 text-left text-sm text-aws-text hover:bg-aws-sidebar"
+            className="block w-full border-t border-aws-sidebar-border px-3 py-2 text-left text-sm text-aws-text hover:bg-aws-nav-hover-bg"
             onClick={() => void handleExport("bind")}
           >
             Export as BIND zone file

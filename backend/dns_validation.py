@@ -350,3 +350,114 @@ def validate_dns_record_payload(
     cleaned_name = validate_record_name(name, zone_name)
     cleaned_value = validate_record_value(record_type, value)
     return cleaned_name, cleaned_value
+
+
+def canonical_record_name(name: str, zone_name: str) -> str:
+    """
+    Absolute lowercase owner name without trailing dot for equality checks.
+
+    "@" and the zone apex (with/without trailing dot) map to the zone name.
+    Relative labels expand under the zone. Already-absolute in-zone names
+    are lowercased and stripped of a trailing dot.
+    """
+    zone = normalize_zone_name(zone_name)
+    original = name.strip()
+    if not original or original == "@":
+        return zone
+
+    normalized = _strip_trailing_dots(original).lower()
+    if normalized == zone or normalized.endswith("." + zone):
+        return normalized
+    return f"{normalized}.{zone}"
+
+
+def canonical_record_value(record_type: str, value: str) -> str:
+    """Normalize RDATA for exact-duplicate comparison."""
+    cleaned = value.strip()
+    rtype = record_type.strip().upper()
+
+    if rtype == "A":
+        return cleaned
+
+    if rtype == "AAAA":
+        try:
+            return ipaddress.IPv6Address(cleaned).compressed.lower()
+        except ipaddress.AddressValueError:
+            return cleaned.lower()
+
+    if rtype == "TXT":
+        # TXT content is case-sensitive; only trim outer whitespace.
+        return cleaned
+
+    if rtype == "MX":
+        parts = cleaned.split()
+        if len(parts) != 2:
+            return cleaned.lower()
+        priority, host = parts
+        return f"{priority} {_strip_trailing_dots(host).lower()}"
+
+    if rtype == "SRV":
+        parts = cleaned.split()
+        if len(parts) != 4:
+            return cleaned.lower()
+        priority, weight, port, host = parts
+        return (
+            f"{priority} {weight} {port} "
+            f"{_strip_trailing_dots(host).lower()}"
+        )
+
+    if rtype == "CAA":
+        parts = cleaned.split(None, 2)
+        if len(parts) != 3:
+            return cleaned.lower()
+        flags, tag, ca_value = parts
+        return f"{flags} {tag.lower()} {ca_value}"
+
+    if rtype in {"CNAME", "NS", "PTR"}:
+        return _strip_trailing_dots(cleaned).lower()
+
+    return cleaned.lower()
+
+
+def exact_duplicate_key(
+    *,
+    name: str,
+    record_type: str,
+    value: str,
+    ttl: int,
+    zone_name: str,
+) -> tuple[str, str, str, int]:
+    """Identity tuple for exact duplicates (name+type+value+ttl)."""
+    return (
+        canonical_record_name(name, zone_name),
+        record_type.strip().upper(),
+        canonical_record_value(record_type, value),
+        int(ttl),
+    )
+
+
+def records_are_exact_duplicates(
+    *,
+    left_name: str,
+    left_type: str,
+    left_value: str,
+    left_ttl: int,
+    right_name: str,
+    right_type: str,
+    right_value: str,
+    right_ttl: int,
+    zone_name: str,
+) -> bool:
+    return exact_duplicate_key(
+        name=left_name,
+        record_type=left_type,
+        value=left_value,
+        ttl=left_ttl,
+        zone_name=zone_name,
+    ) == exact_duplicate_key(
+        name=right_name,
+        record_type=right_type,
+        value=right_value,
+        ttl=right_ttl,
+        zone_name=zone_name,
+    )

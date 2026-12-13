@@ -142,3 +142,36 @@ class DNSRecordListResponse(BaseModel):
     total: int
     skip: int
     limit: int
+
+
+class BindImportRequest(BaseModel):
+    zone_file: str = Field(min_length=1)
+
+    @field_validator("zone_file")
+    @classmethod
+    def reject_blank_zone_file(cls, value: str) -> str:
+        if not value.strip():
+            raise ValueError("must not be blank")
+        return value
+
+
+class BindImportIssue(BaseModel):
+    line: int
+    message: str
+    raw: str | None = None
+
+
+class BindImportConflict(BaseModel):
+    line: int
+    name: str = ""
+    record_type: str = ""
+    reason: str
+    raw: str | None = None
+
+
+class BindImportResponse(BaseModel):
+    success: bool
+    imported: int
+    message: str
+    issues: list[BindImportIssue] = Field(default_factory=list)
+    conflicts: list[BindImportConflict] = Field(default_factory=list)
