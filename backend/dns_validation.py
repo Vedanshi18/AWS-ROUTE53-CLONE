@@ -371,8 +371,25 @@ def canonical_record_name(name: str, zone_name: str) -> str:
     return f"{normalized}.{zone}"
 
 
-def canonical_record_value(record_type: str, value: str) -> str:
-    """Normalize RDATA for exact-duplicate comparison."""
+def canonical_domain_rdata(token: str, zone_name: str) -> str:
+    """
+    Zone-aware hostname normalization for duplicate identity.
+
+    Mirrors BIND $ORIGIN expansion used on import so relative targets like
+    ``www`` and absolute ``www.org.in.`` compare equal under the same zone.
+    Preserves the DNS root target ``.``.
+    """
+    cleaned = token.strip()
+    if cleaned == ".":
+        return "."
+    # Reuse owner canonicalization: @ / relative / absolute / trailing dots.
+    return canonical_record_name(cleaned, zone_name)
+
+
+def canonical_record_value(
+    record_type: str, value: str, zone_name: str = ""
+) -> str:
+    """Normalize RDATA for exact-duplicate comparison (zone-aware for hostnames)."""
     cleaned = value.strip()
     rtype = record_type.strip().upper()
 
@@ -394,6 +411,8 @@ def canonical_record_value(record_type: str, value: str) -> str:
         if len(parts) != 2:
             return cleaned.lower()
         priority, host = parts
+        if zone_name:
+            return f"{priority} {canonical_domain_rdata(host, zone_name)}"
         return f"{priority} {_strip_trailing_dots(host).lower()}"
 
     if rtype == "SRV":
@@ -401,6 +420,11 @@ def canonical_record_value(record_type: str, value: str) -> str:
         if len(parts) != 4:
             return cleaned.lower()
         priority, weight, port, host = parts
+        if zone_name:
+            return (
+                f"{priority} {weight} {port} "
+                f"{canonical_domain_rdata(host, zone_name)}"
+            )
         return (
             f"{priority} {weight} {port} "
             f"{_strip_trailing_dots(host).lower()}"
@@ -414,6 +438,8 @@ def canonical_record_value(record_type: str, value: str) -> str:
         return f"{flags} {tag.lower()} {ca_value}"
 
     if rtype in {"CNAME", "NS", "PTR"}:
+        if zone_name:
+            return canonical_domain_rdata(cleaned, zone_name)
         return _strip_trailing_dots(cleaned).lower()
 
     return cleaned.lower()
@@ -431,7 +457,7 @@ def exact_duplicate_key(
     return (
         canonical_record_name(name, zone_name),
         record_type.strip().upper(),
-        canonical_record_value(record_type, value),
+        canonical_record_value(record_type, value, zone_name),
         int(ttl),
     )
 

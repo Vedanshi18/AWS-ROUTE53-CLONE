@@ -24,9 +24,23 @@ export function canonicalRecordName(name: string, zoneName: string): string {
   return `${normalized}.${zone}`;
 }
 
+/**
+ * Zone-aware hostname normalization for duplicate identity.
+ * Relative targets expand under the hosted zone; trailing dots / case ignored.
+ * Preserves the DNS root target ".".
+ */
+export function canonicalDomainRdata(token: string, zoneName: string): string {
+  const cleaned = token.trim();
+  if (cleaned === ".") {
+    return ".";
+  }
+  return canonicalRecordName(cleaned, zoneName);
+}
+
 export function canonicalRecordValue(
   recordType: string,
-  value: string
+  value: string,
+  zoneName = ""
 ): string {
   const cleaned = value.trim();
   const rtype = recordType.trim().toUpperCase();
@@ -48,7 +62,10 @@ export function canonicalRecordValue(
     if (parts.length !== 2) {
       return cleaned.toLowerCase();
     }
-    return `${parts[0]} ${stripTrailingDots(parts[1]).toLowerCase()}`;
+    const host = zoneName
+      ? canonicalDomainRdata(parts[1], zoneName)
+      : stripTrailingDots(parts[1]).toLowerCase();
+    return `${parts[0]} ${host}`;
   }
 
   if (rtype === "SRV") {
@@ -56,7 +73,10 @@ export function canonicalRecordValue(
     if (parts.length !== 4) {
       return cleaned.toLowerCase();
     }
-    return `${parts[0]} ${parts[1]} ${parts[2]} ${stripTrailingDots(parts[3]).toLowerCase()}`;
+    const host = zoneName
+      ? canonicalDomainRdata(parts[3], zoneName)
+      : stripTrailingDots(parts[3]).toLowerCase();
+    return `${parts[0]} ${parts[1]} ${parts[2]} ${host}`;
   }
 
   if (rtype === "CAA") {
@@ -71,6 +91,9 @@ export function canonicalRecordValue(
   }
 
   if (rtype === "CNAME" || rtype === "NS" || rtype === "PTR") {
+    if (zoneName) {
+      return canonicalDomainRdata(cleaned, zoneName);
+    }
     return stripTrailingDots(cleaned).toLowerCase();
   }
 
@@ -88,7 +111,11 @@ export function exactDuplicateKey(input: {
 }): ExactDuplicateKey {
   const name = canonicalRecordName(input.name, input.zoneName);
   const type = input.recordType.trim().toUpperCase();
-  const value = canonicalRecordValue(input.recordType, input.value);
+  const value = canonicalRecordValue(
+    input.recordType,
+    input.value,
+    input.zoneName
+  );
   const ttl = Number.isFinite(input.ttl) ? Math.trunc(input.ttl) : 0;
   return `${name}|${type}|${value}|${ttl}`;
 }

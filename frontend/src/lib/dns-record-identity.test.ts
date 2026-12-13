@@ -5,7 +5,9 @@ import {
   parseBindZoneFile,
 } from "./bind-import";
 import {
+  canonicalDomainRdata,
   canonicalRecordName,
+  canonicalRecordValue,
   exactDuplicateKey,
   recordsAreExactDuplicates,
 } from "./dns-record-identity";
@@ -73,6 +75,138 @@ describe("dns-record-identity", () => {
       zoneName: "example.com",
     });
     assert.notEqual(a, b);
+  });
+
+  it("zone-qualifies CNAME/NS/PTR relative targets for duplicate identity", () => {
+    assert.equal(canonicalDomainRdata("www", "org.in"), "www.org.in");
+    assert.equal(canonicalDomainRdata("www.org.in.", "org.in"), "www.org.in");
+    assert.equal(canonicalDomainRdata("@", "org.in"), "org.in");
+    assert.equal(canonicalDomainRdata(".", "org.in"), ".");
+    assert.equal(
+      exactDuplicateKey({
+        name: "alias-two",
+        recordType: "CNAME",
+        value: "www",
+        ttl: 300,
+        zoneName: "org.in",
+      }),
+      exactDuplicateKey({
+        name: "alias-two.org.in.",
+        recordType: "CNAME",
+        value: "www.org.in.",
+        ttl: 300,
+        zoneName: "org.in",
+      })
+    );
+    assert.equal(
+      canonicalRecordValue("NS", "ns1", "example.com"),
+      "ns1.example.com"
+    );
+    assert.equal(
+      canonicalRecordValue("PTR", "hjbhn", "org.in"),
+      "hjbhn.org.in"
+    );
+  });
+
+  it("normalizes MX exchange and SRV target only", () => {
+    assert.equal(
+      canonicalRecordValue("MX", "10 mail", "org.in"),
+      "10 mail.org.in"
+    );
+    assert.equal(
+      canonicalRecordValue("MX", "10 mail.org.in.", "org.in"),
+      "10 mail.org.in"
+    );
+    assert.equal(
+      canonicalRecordValue("SRV", "10 5 8 7", "org.in"),
+      "10 5 8 7.org.in"
+    );
+    assert.equal(
+      canonicalRecordValue("SRV", "10 5 8 7.org.in.", "org.in"),
+      "10 5 8 7.org.in"
+    );
+    assert.equal(
+      canonicalRecordValue("SRV", "10 5 5060 .", "org.in"),
+      "10 5 5060 ."
+    );
+  });
+
+  it("does not hostname-expand A/TXT/CAA", () => {
+    assert.equal(canonicalRecordValue("A", "192.0.2.1", "org.in"), "192.0.2.1");
+    assert.equal(canonicalRecordValue("TXT", "hello", "org.in"), "hello");
+    assert.equal(
+      canonicalRecordValue("CAA", "0 issue letsencrypt.org", "org.in"),
+      "0 issue letsencrypt.org"
+    );
+  });
+
+  it("keeps TTL in exact duplicate identity", () => {
+    assert.notEqual(
+      exactDuplicateKey({
+        name: "www",
+        recordType: "A",
+        value: "203.0.113.10",
+        ttl: 300,
+        zoneName: "example.com",
+      }),
+      exactDuplicateKey({
+        name: "www",
+        recordType: "A",
+        value: "203.0.113.10",
+        ttl: 60,
+        zoneName: "example.com",
+      })
+    );
+  });
+});
+
+describe("export/import round-trip duplicate preview", () => {
+  it("recognizes relative CNAME/PTR/SRV as existing after BIND-style export", () => {
+    const zoneName = "org.in";
+    const existing: DnsRecord[] = [
+      {
+        id: 1,
+        zone_id: 2,
+        name: "alias-two",
+        record_type: "CNAME",
+        value: "www",
+        ttl: 300,
+        created_at: null,
+      },
+      {
+        id: 2,
+        zone_id: 2,
+        name: "do",
+        record_type: "PTR",
+        value: "hjbhn",
+        ttl: 300,
+        created_at: null,
+      },
+      {
+        id: 3,
+        zone_id: 2,
+        name: "today",
+        record_type: "SRV",
+        value: "10 5 8 7",
+        ttl: 300,
+        created_at: null,
+      },
+    ];
+    const exported = `
+$ORIGIN org.in.
+$TTL 300
+alias-two.org.in. 300 IN CNAME www
+do.org.in. 300 IN PTR hjbhn
+today.org.in. 300 IN SRV 10 5 8 7
+`.trim();
+    const parsed = parseBindZoneFile(exported, zoneName);
+    assert.equal(parsed.records.length, 3);
+    const conflicts = findImportConflictsWithExisting(
+      parsed.records,
+      existing,
+      zoneName
+    );
+    assert.equal(conflicts.length, 3);
   });
 });
 
