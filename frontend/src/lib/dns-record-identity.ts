@@ -140,3 +140,72 @@ export function recordsAreExactDuplicates(
     exactDuplicateKey({ ...right, zoneName })
   );
 }
+
+/**
+ * RFC-style CNAME exclusivity: a CNAME owner cannot coexist with any other
+ * record at the same normalized owner (including another CNAME).
+ */
+export function cnameExclusivityConflictReason(input: {
+  name: string;
+  recordType: string;
+  zoneName: string;
+  otherName: string;
+  otherType: string;
+}): string | null {
+  const owner = canonicalRecordName(input.name, input.zoneName);
+  const otherOwner = canonicalRecordName(input.otherName, input.zoneName);
+  if (owner !== otherOwner) {
+    return null;
+  }
+
+  const incoming = input.recordType.trim().toUpperCase();
+  const existing = input.otherType.trim().toUpperCase();
+  if (incoming === "CNAME") {
+    return (
+      `CNAME record at '${input.name}' conflicts with existing ` +
+      `${existing} record at the same owner name. A CNAME owner ` +
+      "cannot coexist with other record types (or another CNAME)."
+    );
+  }
+  if (existing === "CNAME") {
+    return (
+      `${incoming} record at '${input.name}' conflicts with an existing ` +
+      "CNAME at the same owner name. A CNAME owner cannot coexist " +
+      "with other record types."
+    );
+  }
+  return null;
+}
+
+export function findCnameExclusivityConflict(input: {
+  name: string;
+  recordType: string;
+  zoneName: string;
+  existing: Array<{
+    id?: number;
+    name: string;
+    record_type: string;
+  }>;
+  excludeRecordId?: number | null;
+}): string | null {
+  for (const row of input.existing) {
+    if (
+      input.excludeRecordId != null &&
+      row.id != null &&
+      row.id === input.excludeRecordId
+    ) {
+      continue;
+    }
+    const reason = cnameExclusivityConflictReason({
+      name: input.name,
+      recordType: input.recordType,
+      zoneName: input.zoneName,
+      otherName: row.name,
+      otherType: row.record_type,
+    });
+    if (reason) {
+      return reason;
+    }
+  }
+  return null;
+}

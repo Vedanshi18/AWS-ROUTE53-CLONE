@@ -6,9 +6,11 @@ import {
   importBindZoneFile,
   type BindImportConflict,
   type BindImportIssue,
+  type DnsRecord,
   type HostedZone,
 } from "@/lib/api";
 import {
+  findImportConflictsWithExisting,
   parseBindZoneFile,
   type ParsedBindRecord,
 } from "@/lib/bind-import";
@@ -16,6 +18,8 @@ import {
 type ImportBindModalProps = {
   open: boolean;
   zone: HostedZone;
+  /** Current zone records for client-side CNAME / exact-duplicate preview. */
+  existingRecords?: DnsRecord[];
   onClose: () => void;
   onImported: (count: number) => void;
   onError: (message: string) => void;
@@ -31,6 +35,7 @@ type ImportBindModalProps = {
 export default function ImportBindModal({
   open,
   zone,
+  existingRecords = [],
   onClose,
   onImported,
   onError,
@@ -62,14 +67,20 @@ export default function ImportBindModal({
 
     // Client-side preview only; the backend re-parses authoritatively on submit.
     const result = parseBindZoneFile(text, zone.name);
+    const existingConflicts = findImportConflictsWithExisting(
+      result.records,
+      existingRecords,
+      zone.name
+    );
+    const allConflicts = [...result.conflicts, ...existingConflicts];
     setParsed(result.records);
     setIssues(result.issues);
-    setConflicts(result.conflicts);
+    setConflicts(allConflicts);
 
-    if (result.conflicts.length > 0) {
+    if (allConflicts.length > 0) {
       setParseError(
-        `Import blocked: ${result.conflicts.length} conflict${
-          result.conflicts.length === 1 ? "" : "s"
+        `Import blocked: ${allConflicts.length} conflict${
+          allConflicts.length === 1 ? "" : "s"
         } in the zone file. No records will be created until conflicts are fixed.`
       );
       return;

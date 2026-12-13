@@ -20,6 +20,8 @@ type DnsRecordFormModalProps = {
   mode: "create" | "edit";
   zoneName: string;
   initialRecord?: DnsRecord | null;
+  /** Loaded zone records used for CNAME exclusivity feedback (backend still authoritative). */
+  existingRecords?: DnsRecord[];
   submitting: boolean;
   error: string | null;
   onClose: () => void;
@@ -104,6 +106,7 @@ export default function DnsRecordFormModal({
   mode,
   zoneName,
   initialRecord,
+  existingRecords = [],
   submitting,
   error,
   onClose,
@@ -138,6 +141,8 @@ export default function DnsRecordFormModal({
       value: trimmedValue,
       ttl: values.ttl,
       zoneName,
+      existingRecords,
+      excludeRecordId: mode === "edit" ? initialRecord?.id : null,
     });
 
     if (Object.keys(nextErrors).length > 0) {

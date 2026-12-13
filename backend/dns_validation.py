@@ -462,6 +462,43 @@ def exact_duplicate_key(
     )
 
 
+def cname_exclusivity_conflict_reason(
+    *,
+    name: str,
+    record_type: str,
+    zone_name: str,
+    other_name: str,
+    other_type: str,
+) -> str | None:
+    """
+    RFC-style CNAME exclusivity: a CNAME owner cannot coexist with any other
+    record at the same normalized owner name (including another CNAME).
+
+    Returns a human-readable reason when ``(name, record_type)`` conflicts with
+    ``(other_name, other_type)`` under ``zone_name``, otherwise None.
+    """
+    owner = canonical_record_name(name, zone_name)
+    other_owner = canonical_record_name(other_name, zone_name)
+    if owner != other_owner:
+        return None
+
+    incoming = record_type.strip().upper()
+    existing = other_type.strip().upper()
+    if incoming == "CNAME":
+        return (
+            f"CNAME record at '{name}' conflicts with existing "
+            f"{existing} record at the same owner name. A CNAME owner "
+            "cannot coexist with other record types (or another CNAME)."
+        )
+    if existing == "CNAME":
+        return (
+            f"{incoming} record at '{name}' conflicts with an existing "
+            "CNAME at the same owner name. A CNAME owner cannot coexist "
+            "with other record types."
+        )
+    return None
+
+
 def records_are_exact_duplicates(
     *,
     left_name: str,

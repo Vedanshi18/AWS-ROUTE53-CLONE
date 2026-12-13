@@ -15,6 +15,7 @@ from sqlalchemy.orm import Session
 import models
 from dns_validation import (
     DNSValidationError,
+    cname_exclusivity_conflict_reason,
     exact_duplicate_key,
     normalize_zone_name,
     validate_dns_record_payload,
@@ -397,6 +398,33 @@ def parse_bind_zone_file(contents: str, zone_name: str) -> BindParseResult:
                 )
             )
             continue
+
+        cname_reason: str | None = None
+        for prior in result.records:
+            reason = cname_exclusivity_conflict_reason(
+                name=cleaned_name,
+                record_type=type_token,
+                zone_name=zone_name,
+                other_name=prior.name,
+                other_type=prior.record_type,
+            )
+            if reason is not None:
+                cname_reason = (
+                    f"{reason} (conflicts with line {prior.line} in this zone file)."
+                )
+                break
+        if cname_reason is not None:
+            result.conflicts.append(
+                BindConflict(
+                    line=line_no,
+                    name=cleaned_name,
+                    record_type=type_token,
+                    reason=cname_reason,
+                    raw=raw_line,
+                )
+            )
+            continue
+
         seen_keys[key] = line_no
 
         result.records.append(
@@ -471,6 +499,29 @@ def find_conflicts_with_existing(
                     ),
                 )
             )
+            continue
+
+        for row in existing:
+            reason = cname_exclusivity_conflict_reason(
+                name=record.name,
+                record_type=record.record_type,
+                zone_name=zone_name,
+                other_name=row.name,
+                other_type=row.record_type,
+            )
+            if reason is not None:
+                conflicts.append(
+                    BindConflict(
+                        line=record.line,
+                        name=record.name,
+                        record_type=record.record_type,
+                        reason=(
+                            f"{reason} (existing {row.name} {row.record_type} "
+                            f"id {row.id})."
+                        ),
+                    )
+                )
+                break
     return conflicts
 
 

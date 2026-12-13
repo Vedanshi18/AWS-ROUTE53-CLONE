@@ -7,7 +7,7 @@
     "build": "next build",
     "start": "next start",
     "lint": "eslint",
-    "test": "npx --yes tsx --test src/lib/dns-record-identity.test.ts src/lib/selection.test.ts src/lib/bind-parity.test.ts src/lib/auth-session.test.ts src/lib/format-created-at.test.ts"
+    "test": "npx --yes tsx --test src/lib/dns-record-identity.test.ts src/lib/selection.test.ts src/lib/bind-parity.test.ts src/lib/auth-session.test.ts src/lib/format-created-at.test.ts src/lib/cname-exclusivity.test.ts"
   },
   "dependencies": {
     "next": "16.5.1",

@@ -684,6 +684,12 @@ export default function DnsRecordsPageClient({
         open={formOpen}
         mode={formMode}
         initialRecord={editingRecord}
+        existingRecords={[
+          ...records,
+          ...Object.values(selectionCache).filter(
+            (cached) => !records.some((row) => row.id === cached.id)
+          ),
+        ]}
         submitting={formSubmitting}
         zoneName={zone.name}
         error={formError}
@@ -718,6 +724,12 @@ export default function DnsRecordsPageClient({
         key={importOpen ? "import-open" : "import-closed"}
         open={importOpen}
         zone={zone}
+        existingRecords={[
+          ...records,
+          ...Object.values(selectionCache).filter(
+            (cached) => !records.some((row) => row.id === cached.id)
+          ),
+        ]}
         onClose={() => setImportOpen(false)}
         onImported={(count) => {
           setToast({

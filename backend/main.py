@@ -18,6 +18,7 @@ from bind_import import (
 from database import Base, SessionLocal, engine, get_db
 from dns_validation import (
     DNSValidationError,
+    cname_exclusivity_conflict_reason,
     exact_duplicate_key,
     validate_dns_record_payload,
 )
@@ -413,6 +414,36 @@ def find_exact_duplicate_record(
     return None
 
 
+def find_cname_exclusivity_conflict(
+    db: Session,
+    *,
+    zone_id: int,
+    zone_name: str,
+    name: str,
+    record_type: str,
+    exclude_record_id: int | None = None,
+) -> tuple[models.DNSRecord, str] | None:
+    """Return (conflicting row, reason) when CNAME exclusivity would be violated."""
+    existing = (
+        db.query(models.DNSRecord)
+        .filter(models.DNSRecord.zone_id == zone_id)
+        .all()
+    )
+    for row in existing:
+        if exclude_record_id is not None and row.id == exclude_record_id:
+            continue
+        reason = cname_exclusivity_conflict_reason(
+            name=name,
+            record_type=record_type,
+            zone_name=zone_name,
+            other_name=row.name,
+            other_type=row.record_type,
+        )
+        if reason is not None:
+            return row, reason
+    return None
+
+
 # CREATE DNS RECORD
 @app.post(
     "/hosted-zones/{zone_id}/records",
@@ -436,6 +467,17 @@ def create_dns_record(
         )
     except DNSValidationError as error:
         raise_dns_validation_error(error)
+
+    cname_conflict = find_cname_exclusivity_conflict(
+        db,
+        zone_id=zone_id,
+        zone_name=zone.name,
+        name=cleaned_name,
+        record_type=record.record_type,
+    )
+    if cname_conflict is not None:
+        _row, reason = cname_conflict
+        raise_dns_validation_error(DNSValidationError(reason, field="name"))
 
     duplicate = find_exact_duplicate_record(
         db,
@@ -741,6 +783,19 @@ def update_dns_record(
         raise_dns_validation_error(error)
 
     effective_ttl = payload.get("ttl", record.ttl)
+
+    cname_conflict = find_cname_exclusivity_conflict(
+        db,
+        zone_id=zone_id,
+        zone_name=zone.name,
+        name=cleaned_name,
+        record_type=effective_type,
+        exclude_record_id=record.id,
+    )
+    if cname_conflict is not None:
+        _row, reason = cname_conflict
+        raise_dns_validation_error(DNSValidationError(reason, field="name"))
+
     duplicate = find_exact_duplicate_record(
         db,
         zone_id=zone_id,

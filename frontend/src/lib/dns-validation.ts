@@ -1,4 +1,5 @@
 import type { DnsRecordType } from "@/lib/api";
+import { findCnameExclusivityConflict } from "@/lib/dns-record-identity";
 
 const LABEL_RE =
   /^(?:[A-Za-z0-9_]|[A-Za-z0-9_][A-Za-z0-9_-]{0,61}[A-Za-z0-9_])$/;
@@ -310,6 +311,12 @@ export function validateDnsRecordForm(input: {
   value: string;
   ttl: number;
   zoneName: string;
+  existingRecords?: Array<{
+    id?: number;
+    name: string;
+    record_type: string;
+  }>;
+  excludeRecordId?: number | null;
 }): DnsFieldErrors {
   const errors: DnsFieldErrors = {};
   const nameError = validateRecordName(input.name, input.zoneName);
@@ -322,6 +329,18 @@ export function validateDnsRecordForm(input: {
   }
   if (!Number.isFinite(input.ttl) || input.ttl < 0) {
     errors.ttl = "TTL must be 0 or greater.";
+  }
+  if (!errors.name && input.existingRecords) {
+    const cnameConflict = findCnameExclusivityConflict({
+      name: input.name,
+      recordType: input.recordType,
+      zoneName: input.zoneName,
+      existing: input.existingRecords,
+      excludeRecordId: input.excludeRecordId,
+    });
+    if (cnameConflict) {
+      errors.name = cnameConflict;
+    }
   }
   return errors;
 }

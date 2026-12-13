@@ -4,7 +4,10 @@ import {
   type DnsRecordType,
 } from "@/lib/api";
 import { validateDnsRecordForm } from "@/lib/dns-validation";
-import { exactDuplicateKey } from "@/lib/dns-record-identity";
+import {
+  cnameExclusivityConflictReason,
+  exactDuplicateKey,
+} from "@/lib/dns-record-identity";
 
 export type ParsedBindRecord = {
   name: string;
@@ -359,6 +362,32 @@ export function parseBindZoneFile(
       });
       return;
     }
+
+    let cnameReason: string | null = null;
+    for (const prior of records) {
+      const reason = cnameExclusivityConflictReason({
+        name,
+        recordType,
+        zoneName,
+        otherName: prior.name,
+        otherType: prior.record_type,
+      });
+      if (reason) {
+        cnameReason = `${reason} (conflicts with line ${prior.line} in this zone file).`;
+        break;
+      }
+    }
+    if (cnameReason) {
+      conflicts.push({
+        line: lineNo,
+        name,
+        record_type: recordType,
+        reason: cnameReason,
+        raw: rawLine,
+      });
+      return;
+    }
+
     seenKeys.set(dedupeKey, lineNo);
 
     records.push({
@@ -426,6 +455,26 @@ export function findImportConflictsWithExisting(
         record_type: record.record_type,
         reason: `Already exists in hosted zone as ${match.name} ${match.record_type} (id ${match.id}).`,
       });
+      continue;
+    }
+
+    for (const row of existing) {
+      const reason = cnameExclusivityConflictReason({
+        name: record.name,
+        recordType: record.record_type,
+        zoneName,
+        otherName: row.name,
+        otherType: String(row.record_type),
+      });
+      if (reason) {
+        conflicts.push({
+          line: record.line,
+          name: record.name,
+          record_type: record.record_type,
+          reason: `${reason} (existing ${row.name} ${row.record_type} id ${row.id}).`,
+        });
+        break;
+      }
     }
   }
   return conflicts;
