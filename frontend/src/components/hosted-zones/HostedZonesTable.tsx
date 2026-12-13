@@ -2,6 +2,7 @@
 
 import Link from "next/link";
 import type { HostedZone, SortBy, SortOrder } from "@/lib/api";
+import { formatCreatedAt } from "@/lib/format-created-at";
 
 type HostedZonesTableProps = {
   zones: HostedZone[];
@@ -16,17 +17,6 @@ type HostedZonesTableProps = {
   onToggleSelectAll: () => void;
   onCreate: () => void;
 };
-
-function formatCreatedAt(value: string | null) {
-  if (!value) {
-    return "—";
-  }
-  const date = new Date(value);
-  if (Number.isNaN(date.getTime())) {
-    return value;
-  }
-  return date.toLocaleString();
-}
 
 function zoneTypeLabel(zoneType: string) {
   return zoneType === "private" ? "Private hosted zone" : "Public hosted zone";

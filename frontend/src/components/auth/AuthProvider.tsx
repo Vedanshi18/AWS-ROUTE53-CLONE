@@ -15,6 +15,7 @@ import {
   logoutRequest,
   type UserProfile,
 } from "@/lib/api";
+import { loginAndVerifySession } from "@/lib/auth-session";
 
 type AuthStatus = "loading" | "authenticated" | "unauthenticated";
 
@@ -73,9 +74,20 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
   }, []);
 
   const login = useCallback(async (email: string, password: string) => {
-    const profile = await loginRequest(email, password);
-    setUser(profile);
-    setStatus("authenticated");
+    try {
+      const profile = await loginAndVerifySession({
+        email,
+        password,
+        loginRequest,
+        getMeRequest,
+      });
+      setUser(profile);
+      setStatus("authenticated");
+    } catch (error) {
+      setUser(null);
+      setStatus("unauthenticated");
+      throw error;
+    }
   }, []);
 
   const logout = useCallback(async () => {

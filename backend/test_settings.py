@@ -23,6 +23,7 @@ from main import DEMO_EMAIL, DEMO_PASSWORD, SESSION_COOKIE_NAME, app, hash_passw
 from settings import (
     DEFAULT_CORS_ORIGIN,
     DEFAULT_DATABASE_URL,
+    get_cookie_partitioned,
     get_cookie_samesite,
     get_cookie_secure,
     get_database_url,
@@ -100,12 +101,49 @@ class SettingsUnitTestCase(unittest.TestCase):
             self.assertIn("Invalid COOKIE_SAMESITE", str(ctx.exception))
             self.assertIn("lax", str(ctx.exception))
 
+    def test_cookie_partitioned_defaults_with_samesite_none(self):
+        with mock.patch.dict(
+            os.environ,
+            {"COOKIE_SAMESITE": "none", "COOKIE_SECURE": "true"},
+            clear=False,
+        ):
+            os.environ.pop("COOKIE_PARTITIONED", None)
+            self.assertTrue(get_cookie_partitioned())
+            kwargs = session_cookie_kwargs()
+            self.assertTrue(kwargs["secure"])
+            self.assertEqual(kwargs["samesite"], "none")
+            self.assertTrue(kwargs["partitioned"])
+
+    def test_samesite_none_forces_secure_even_if_secure_env_false(self):
+        with mock.patch.dict(
+            os.environ,
+            {"COOKIE_SAMESITE": "none", "COOKIE_SECURE": "false"},
+            clear=False,
+        ):
+            os.environ.pop("COOKIE_PARTITIONED", None)
+            kwargs = session_cookie_kwargs()
+            self.assertTrue(kwargs["secure"])
+            self.assertTrue(kwargs["partitioned"])
+
+    def test_cookie_partitioned_can_be_disabled(self):
+        with mock.patch.dict(
+            os.environ,
+            {
+                "COOKIE_SAMESITE": "none",
+                "COOKIE_SECURE": "true",
+                "COOKIE_PARTITIONED": "false",
+            },
+            clear=False,
+        ):
+            self.assertFalse(get_cookie_partitioned())
+            self.assertFalse(session_cookie_kwargs()["partitioned"])
+
 
 class CookieAuthConfigTestCase(unittest.TestCase):
     def setUp(self):
         self._env_backup = {
             key: os.environ.get(key)
-            for key in ("COOKIE_SECURE", "COOKIE_SAMESITE")
+            for key in ("COOKIE_SECURE", "COOKIE_SAMESITE", "COOKIE_PARTITIONED")
         }
 
         self.engine = create_engine(
@@ -129,7 +167,8 @@ class CookieAuthConfigTestCase(unittest.TestCase):
                 db.close()
 
         app.dependency_overrides[get_db] = override_get_db
-        self.client = TestClient(app)
+        # HTTPS base URL so Secure cookies are sent on follow-up requests.
+        self.client = TestClient(app, base_url="https://testserver")
 
         db = self.TestingSessionLocal()
         try:
@@ -162,6 +201,7 @@ class CookieAuthConfigTestCase(unittest.TestCase):
     def test_login_sets_cookie_with_default_attributes(self):
         os.environ.pop("COOKIE_SECURE", None)
         os.environ.pop("COOKIE_SAMESITE", None)
+        os.environ.pop("COOKIE_PARTITIONED", None)
 
         response = self.client.post(
             "/auth/login",
@@ -171,17 +211,20 @@ class CookieAuthConfigTestCase(unittest.TestCase):
         header = self._set_cookie_header(response)
         self.assertIn("HttpOnly", header)
         self.assertIn("Path=/", header)
-        self.assertRegex(header, r"SameSite=lax", msg=header)
+        self.assertRegex(header, r"SameSite=[Ll]ax", msg=header)
         self.assertNotIn("Secure", header)
+        self.assertNotRegex(header, r"Partitioned", msg=header)
 
         kwargs = session_cookie_kwargs()
         self.assertFalse(kwargs["secure"])
         self.assertEqual(kwargs["samesite"], "lax")
         self.assertTrue(kwargs["httponly"])
+        self.assertFalse(kwargs["partitioned"])
 
     def test_login_sets_secure_and_samesite_from_env(self):
         os.environ["COOKIE_SECURE"] = "true"
         os.environ["COOKIE_SAMESITE"] = "strict"
+        os.environ.pop("COOKIE_PARTITIONED", None)
 
         response = self.client.post(
             "/auth/login",
@@ -191,26 +234,65 @@ class CookieAuthConfigTestCase(unittest.TestCase):
         header = self._set_cookie_header(response)
         self.assertIn("HttpOnly", header)
         self.assertIn("Secure", header)
-        self.assertRegex(header, r"SameSite=strict", msg=header)
+        self.assertRegex(header, r"SameSite=[Ss]trict", msg=header)
+        self.assertNotRegex(header, r"Partitioned", msg=header)
+
+    def test_login_cross_origin_sets_partitioned_secure_samesite_none(self):
+        os.environ["COOKIE_SECURE"] = "true"
+        os.environ["COOKIE_SAMESITE"] = "none"
+        os.environ.pop("COOKIE_PARTITIONED", None)
+
+        frontend_origin = "https://cloudsphere.up.railway.app"
+        response = self.client.post(
+            "/auth/login",
+            json={"email": DEMO_EMAIL, "password": DEMO_PASSWORD},
+            headers={"Origin": frontend_origin},
+        )
+        self.assertEqual(response.status_code, 200)
+        header = self._set_cookie_header(response)
+        self.assertIn("HttpOnly", header)
+        self.assertIn("Secure", header)
+        self.assertRegex(header, r"SameSite=[Nn]one", msg=header)
+        self.assertRegex(header, r"Partitioned", msg=header)
+        self.assertNotIn("Domain=", header)
+
+        # Credentialed follow-ups as the frontend top-level site would make.
+        me = self.client.get("/auth/me", headers={"Origin": frontend_origin})
+        self.assertEqual(me.status_code, 200)
+        self.assertEqual(me.json()["email"], DEMO_EMAIL)
+
+        zones = self.client.get(
+            "/hosted-zones", headers={"Origin": frontend_origin}
+        )
+        self.assertEqual(zones.status_code, 200)
 
     def test_logout_clears_cookie_with_matching_attributes(self):
         os.environ["COOKIE_SECURE"] = "true"
         os.environ["COOKIE_SAMESITE"] = "none"
+        os.environ.pop("COOKIE_PARTITIONED", None)
 
+        frontend_origin = "https://cloudsphere.up.railway.app"
         login = self.client.post(
             "/auth/login",
             json={"email": DEMO_EMAIL, "password": DEMO_PASSWORD},
+            headers={"Origin": frontend_origin},
         )
         self.assertEqual(login.status_code, 200)
 
-        logout = self.client.post("/auth/logout")
+        logout = self.client.post(
+            "/auth/logout", headers={"Origin": frontend_origin}
+        )
         self.assertEqual(logout.status_code, 200)
         header = self._set_cookie_header(logout)
         # Clearing sets an expired cookie with the same security attributes.
         self.assertIn("HttpOnly", header)
         self.assertIn("Secure", header)
-        self.assertRegex(header, r"SameSite=none", msg=header)
+        self.assertRegex(header, r"SameSite=[Nn]one", msg=header)
+        self.assertRegex(header, r"Partitioned", msg=header)
         self.assertIn("Path=/", header)
+
+        me = self.client.get("/auth/me", headers={"Origin": frontend_origin})
+        self.assertEqual(me.status_code, 401)
 
 
 if __name__ == "__main__":

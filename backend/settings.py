@@ -105,11 +105,49 @@ def get_cookie_samesite() -> SameSiteValue:
     return normalized  # type: ignore[return-value]
 
 
-def session_cookie_kwargs() -> dict:
-    """Shared attributes for setting and clearing the session cookie."""
+def get_cookie_partitioned() -> bool:
+    """
+    COOKIE_PARTITIONED enables CHIPS for cross-site session cookies.
+
+    Defaults to true when SameSite=None (cross-origin HTTPS frontends), so
+    browsers that block unpartitioned third-party cookies can still store the
+    session under the top-level site partition. Override with
+    COOKIE_PARTITIONED=false if needed.
+    """
+    raw = os.environ.get("COOKIE_PARTITIONED")
+    if raw is not None and raw.strip():
+        return _parse_bool(raw, default=False)
+    return get_cookie_samesite() == "none"
+
+
+def session_cookie_attrs() -> dict:
+    """
+    Shared cookie attributes for the session token.
+
+    Used by ``session_cookies`` helpers that emit Set-Cookie headers manually.
+    Do not pass ``partitioned`` into Starlette's ``set_cookie`` on Python 3.13
+    — that raises ValueError (Partitioned needs Python 3.14+ http.cookies).
+    """
+    samesite = get_cookie_samesite()
+    secure = get_cookie_secure()
+    # Browsers reject SameSite=None unless Secure is set.
+    if samesite == "none":
+        secure = True
+    partitioned = get_cookie_partitioned()
+    if partitioned and not secure:
+        raise ValueError(
+            "COOKIE_PARTITIONED requires a Secure cookie "
+            "(set COOKIE_SECURE=true or COOKIE_SAMESITE=none)."
+        )
     return {
         "httponly": True,
-        "secure": get_cookie_secure(),
-        "samesite": get_cookie_samesite(),
+        "secure": secure,
+        "samesite": samesite,
         "path": "/",
+        "partitioned": partitioned,
     }
+
+
+# Backwards-compatible alias used by older tests/imports.
+def session_cookie_kwargs() -> dict:
+    return session_cookie_attrs()

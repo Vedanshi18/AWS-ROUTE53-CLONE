@@ -20,6 +20,7 @@ import {
   type DnsRecord,
   type HostedZone,
 } from "@/lib/api";
+import { formatCreatedAt } from "@/lib/format-created-at";
 import { resolveNameServers } from "@/lib/name-servers";
 
 type DetailTab = "records" | "dnssec" | "tags";
@@ -34,17 +35,6 @@ function parseZoneId(raw: string | string[] | undefined): number | null {
     return null;
   }
   return parsed;
-}
-
-function formatCreatedAt(value: string | null) {
-  if (!value) {
-    return "—";
-  }
-  const date = new Date(value);
-  if (Number.isNaN(date.getTime())) {
-    return value;
-  }
-  return date.toLocaleString();
 }
 
 export default function HostedZoneDetailsPageClient() {

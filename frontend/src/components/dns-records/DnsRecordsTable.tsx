@@ -1,6 +1,7 @@
 "use client";
 
 import type { DnsRecord, SortBy, SortOrder } from "@/lib/api";
+import { formatCreatedAt } from "@/lib/format-created-at";
 
 type DnsRecordsTableProps = {
   records: DnsRecord[];
@@ -16,17 +17,6 @@ type DnsRecordsTableProps = {
   /** Opens the Edit record pane (AWS: select the record row). */
   onOpenRecord: (record: DnsRecord) => void;
 };
-
-function formatCreatedAt(value: string | null) {
-  if (!value) {
-    return "—";
-  }
-  const date = new Date(value);
-  if (Number.isNaN(date.getTime())) {
-    return value;
-  }
-  return date.toLocaleString();
-}
 
 function SortButton({
   label,
